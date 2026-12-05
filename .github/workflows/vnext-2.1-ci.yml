@@ -3,10 +3,10 @@ name: vNext 2.1 CI
 on:
   push:
     branches:
-      - vnext-2.1.0-alpha.10
+      - vnext-2.1.0-alpha.11
   pull_request:
     branches:
-      - vnext-2.1.0-alpha.10
+      - vnext-2.1.0-alpha.11
   workflow_dispatch:
 
 permissions:
