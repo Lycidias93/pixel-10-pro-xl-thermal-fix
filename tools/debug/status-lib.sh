@@ -99,6 +99,10 @@ status_collect() {
     stock|"") recovery_mode=stock; recovery_icon="$OFF"; recovery_display=Stock ;;
     *) recovery_icon="$WARN"; recovery_display="Unknown ($recovery_mode)" ;;
   esac
+  if [ "$thermal_disabled" = 1 ]; then
+    recovery_icon="$BAD"
+    recovery_display="Disabled"
+  fi
 
   source_icon="$BAD"
   source_state=invalid

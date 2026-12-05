@@ -126,13 +126,8 @@ prepare() {
 
   cfg_set THERMAL_DISABLED 1
   printf '%s\n' 'PROFILE_STALE_AFTER_OTA=yes' > "$G/profile_stale_after_ota"
-  if [ "$(kv_get VNEXT_EXPERIMENTAL_PLATFORM "$CFG")" = 1 ]; then
-    printf '%s\n' 'REINSTALL_REQUIRED=yes' > "$G/reinstall_required"
-    printf '%s\n' experimental_platform_reinstall_required > "$G/auto_profile_switch_reason"
-  else
-    printf '%s\n' 'REINSTALL_REQUIRED=no' > "$G/reinstall_required"
-    printf '%s\n' "$reason" > "$G/auto_profile_switch_reason"
-  fi
+  printf '%s\n' 'REINSTALL_REQUIRED=no' > "$G/reinstall_required"
+  printf '%s\n' "$reason" > "$G/auto_profile_switch_reason"
 
   printf '%s\n' 'PLATFORM_TRANSITION=prepared'
   printf '%s\n' "PLATFORM_TRANSITION_REASON=$reason"
@@ -152,7 +147,9 @@ complete() {
   transition_set phase runtime_verified
   transition_set transition_pending no
   transition_set completed_at "$(date -Is 2>/dev/null || date)"
-  rm -f "$G/profile_stale_after_ota" "$G/reinstall_required" 2>/dev/null || true
+  if [ "$(kv_get THERMAL_DISABLED "$CFG")" != 1 ]; then
+    rm -f "$G/profile_stale_after_ota" "$G/reinstall_required" 2>/dev/null || true
+  fi
   printf '%s\n' 'PLATFORM_TRANSITION=runtime_verified'
 }
 

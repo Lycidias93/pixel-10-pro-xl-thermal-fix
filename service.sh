@@ -203,7 +203,7 @@ update_manager_badges_fast() {
   esac
   thermal_disabled="$(cfg_fast THERMAL_DISABLED)"; [ -n "$thermal_disabled" ] || thermal_disabled=0
   if [ "$thermal_disabled" = 1 ]; then
-    p_icon="$red"; p_value=Disabled; t_icon="$red"; t_value=Disabled
+    p_icon="$red"; p_value=Disabled; t_icon="$red"; t_value=Disabled; r_icon="$red"; r_value=Disabled
   else
     if [ "$polling" = stock ]; then
       p_icon="$white"; p_value=Stock

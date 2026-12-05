@@ -51,9 +51,9 @@ thermal_install_overlay() {
     # Classic 300 s PollingDelay remains stock. Family-local recovery controls
     vnext_experimental=1
     config_set CANARY_DIAGNOSTIC_MODE 1
-    config_set AUTO_PROFILE_SWITCH 0
+    config_set AUTO_PROFILE_SWITCH 1
     config_set VNEXT_EXPERIMENTAL_PLATFORM 1
-    config_set VNEXT_OTA_POLICY reinstall_required_after_transition
+    config_set VNEXT_OTA_POLICY automatic_stock_rematerialization
     config_set PTUNE_OVERRIDE_POLICY blocked_experimental_platform
     config_set ALLOW_THERMAL_WITH_PTUNE 0
     config_set RISK_ACK_PTUNE_THERMAL_COLLISION none
@@ -64,7 +64,7 @@ thermal_install_overlay() {
     ui_print "- Classic 300 s PollingDelay remains stock"
     ui_print "- Outdoor Safe is limited to the exact VIRTUAL-SKIN sensor"
     ui_print "- pTune coexistence override is blocked"
-    ui_print "- Firmware transitions require reinstall"
+    ui_print "- Firmware transitions auto-revalidate (fail closed to disabled)"
   else
     config_set VNEXT_G6_GRAPH_PLATFORM 0
   fi

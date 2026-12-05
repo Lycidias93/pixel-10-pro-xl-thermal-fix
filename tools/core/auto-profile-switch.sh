@@ -94,6 +94,7 @@ write_state(){
   aps_zram_eh_ack="$(getcfg ZRAM_EH_RISK_ACK)"
   aps_debug_mode="$(getcfg DEBUG_MODE)"
   aps_last_debug="$(getcfg LAST_DEBUG_MODE)"
+  aps_vnext_exp="$(getcfg VNEXT_EXPERIMENTAL_PLATFORM)"
   aps_ptune_ack="$(cat "$G/ptune_risk_ack" 2>/dev/null || true)"
   [ -n "$aps_polling" ] || aps_polling=mod
   [ -n "$aps_outdoor" ] || aps_outdoor=stock
@@ -107,6 +108,7 @@ write_state(){
   [ -n "$aps_zram_eh_ack" ] || aps_zram_eh_ack=unset
   [ -n "$aps_debug_mode" ] || aps_debug_mode=0
   [ -n "$aps_last_debug" ] || aps_last_debug=silent
+  [ -n "$aps_vnext_exp" ] || aps_vnext_exp=0
   [ -n "$aps_ptune_ack" ] || aps_ptune_ack=not_present
   aps_zram_materialized=no
   if [ "$aps_zram_enabled" = 1 ] && [ -s "$MODDIR/system/vendor/etc/fstab.zram.100p" ]; then
@@ -156,6 +158,11 @@ write_state(){
   state_set zram_eh_risk_ack "$aps_zram_eh_ack"
   state_set debug_mode "$aps_debug_mode"
   state_set last_debug_mode "$aps_last_debug"
+  if [ -r "$G/thermal-layout.env" ] && command -v thermal_layout_load_env >/dev/null 2>&1 && thermal_layout_load_env "$G/thermal-layout.env" 2>/dev/null; then
+    state_set thermal_layout_family "$THERMAL_LAYOUT_FAMILY"
+    state_set thermal_layout_files "$THERMAL_LAYOUT_FILES_CSV"
+  fi
+  state_set vnext_experimental_platform "$aps_vnext_exp"
   state_set runtime_selection_source config.env
 }
 
@@ -193,6 +200,7 @@ if ! thermal_supported_check "$SUPPORTED_JSON" "$DEVICE" "$ANDROID" "$BUILD_ID";
 fi
 
 BUILD_EVIDENCE="$(thermal_build_evidence_state "$SUPPORTED_JSON" "$DEVICE" "$ANDROID" "$BUILD_ID")"
+DEVICE_FAMILY="$(thermal_device_family "$DEVICE" 2>/dev/null || printf '%s\n' pixel10)"
 PROFILE="dynamic/${DEVICE}/android${ANDROID}"
 POLLING="$(getcfg THERMAL_POLLING_MODE)"
 OUTDOOR="$(getcfg THERMAL_OUTDOOR_PROFILE)"
@@ -202,6 +210,12 @@ ZRAM_ENABLED="$(getcfg ENABLE_ZRAM_100P)"
 [ -n "$OUTDOOR" ] || OUTDOOR=stock
 [ -n "$RECOVERY" ] || RECOVERY=stock
 [ "$RECOVERY" = mod ] && RECOVERY=combined
+if [ "$DEVICE_FAMILY" = pixel11 ]; then
+  POLLING=stock
+  case "$OUTDOOR" in stock|outdoor-safe) ;; *) OUTDOOR=stock ;; esac
+else
+  RECOVERY=stock
+fi
 [ -n "$ZRAM_ENABLED" ] || ZRAM_ENABLED=0
 ZRAM_MATERIALIZED=no
 if [ "$ZRAM_ENABLED" = 1 ] && [ -s "$MODDIR/system/vendor/etc/fstab.zram.100p" ]; then
@@ -284,7 +298,11 @@ if [ ! -s "$VALIDATED_PATCHER" ] ||
 fi
 
 cfg_set THERMAL_DISABLED 0
-cfg_set CANARY_DIAGNOSTIC_MODE 0
+if [ "$(getcfg VNEXT_EXPERIMENTAL_PLATFORM)" = 1 ]; then
+  cfg_set CANARY_DIAGNOSTIC_MODE 1
+else
+  cfg_set CANARY_DIAGNOSTIC_MODE 0
+fi
 rm -f "$G/disabled_reason" "$G/profile_stale_after_ota" "$G/reinstall_required" "$G/unsupported_build_id" 2>/dev/null || true
 write_state "$PROFILE" dynamic_local_validated yes "$BUILD_EVIDENCE"
 printf '%s\n' materialized_validated > "$G/auto_profile_switch_state"

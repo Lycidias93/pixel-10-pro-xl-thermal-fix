@@ -163,6 +163,9 @@ print_status() {
   if [ "$family" = pixel11 ]; then polling_mode=stock; polling=Stock; fi
   thermal_profile="$(env_value THERMAL_OUTDOOR_PROFILE "$CONFIG_FILE")"; [ -n "$thermal_profile" ] || thermal_profile=stock
   thermal_disabled="$(env_value THERMAL_DISABLED "$CONFIG_FILE")"; [ -n "$thermal_disabled" ] || thermal_disabled=0
+  if [ "$thermal_disabled" = 1 ]; then
+    recovery_display="Disabled"
+  fi
   zram_enabled="$(env_value ENABLE_ZRAM_100P "$CONFIG_FILE")"; [ -n "$zram_enabled" ] || zram_enabled=0
   zram_ack="$(env_value ZRAM_RISK_ACK "$CONFIG_FILE")"
   eh_max="$(env_value ZRAM_EMERALD_OC "$CONFIG_FILE")"; [ -n "$eh_max" ] || eh_max=0
@@ -194,12 +197,18 @@ print_status() {
   }
 
   if [ "$family" = pixel11 ]; then
-    case "$recovery_mode" in
-      hysteresis) add_active recovery-hysteresis ;;
-      max-release-step) add_active recovery-max-release-step ;;
-      combined) add_active recovery-hysteresis; add_active recovery-max-release-step ;;
-      *) add_active recovery-stock ;;
-    esac
+    if [ "$thermal_disabled" = 1 ]; then
+      for action_name in recovery-stock recovery-hysteresis recovery-max-release-step; do
+        add_blocked "$action_name" 'Thermal controls are disabled by the current validation/policy state.'
+      done
+    else
+      case "$recovery_mode" in
+        hysteresis) add_active recovery-hysteresis ;;
+        max-release-step) add_active recovery-max-release-step ;;
+        combined) add_active recovery-hysteresis; add_active recovery-max-release-step ;;
+        *) add_active recovery-stock ;;
+      esac
+    fi
   else
     case "$polling_mode" in stock) add_active polling-stock ;; *) add_active polling-mod ;; esac
   fi

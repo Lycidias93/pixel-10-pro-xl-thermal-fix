@@ -168,9 +168,9 @@ if thermal_supported_platform_check "$SUPPORTED_JSON" "$device" "$android"; then
   config_set THERMAL_DISABLED 0
   if [ "$vnext_experimental" = 1 ]; then
     config_set CANARY_DIAGNOSTIC_MODE 1
-    config_set AUTO_PROFILE_SWITCH 0
+    config_set AUTO_PROFILE_SWITCH 1
     config_set VNEXT_EXPERIMENTAL_PLATFORM 1
-    config_set VNEXT_OTA_POLICY reinstall_required_after_transition
+    config_set VNEXT_OTA_POLICY automatic_stock_rematerialization
     config_set PTUNE_OVERRIDE_POLICY blocked_experimental_platform
     config_set ALLOW_THERMAL_WITH_PTUNE 0
     config_set RISK_ACK_PTUNE_THERMAL_COLLISION none
@@ -178,7 +178,7 @@ if thermal_supported_platform_check "$SUPPORTED_JSON" "$device" "$android"; then
     ui_print "- Full Bootguard verification is forced"
     ui_print "- Outdoor profile is capped conservatively"
     ui_print "- pTune coexistence override is blocked"
-    ui_print "- Firmware transitions require reinstall"
+    ui_print "- Firmware transitions auto-revalidate (fail closed to disabled)"
   else
     config_set CANARY_DIAGNOSTIC_MODE 0
     config_set AUTO_PROFILE_SWITCH 1

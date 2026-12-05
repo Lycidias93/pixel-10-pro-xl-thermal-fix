@@ -496,6 +496,12 @@ else
   mv "$PATCH_STAGE" "$TARGET_DIR" || fail 56 target_atomic_promotion_failed
 fi
 PROMOTED=1; rm -rf "$TARGET_OLD"
+if [ -d "$TARGET_DIR" ]; then
+  chmod 0755 "$MODPATH/system" "$TARGET_PARENT" "$TARGET_DIR" 2>/dev/null || true
+  for _promoted_json in "$TARGET_DIR"/thermal_info_config*.json; do
+    [ -f "$_promoted_json" ] && chmod 0644 "$_promoted_json" 2>/dev/null || true
+  done
+fi
 mv "$PATCH_MANIFEST_TMP" "$PATCH_MANIFEST"
 mv "$REPORT_TMP" "$REPORT_MODULE"
 cp -fp "$REPORT_MODULE" "$REPORT_DATA"

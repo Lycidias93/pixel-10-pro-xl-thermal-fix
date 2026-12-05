@@ -54,8 +54,16 @@ update_install_state_build() {
   evidence="$1"
   [ -f "$INSTALL_STATE" ] || return 0
   tmp="$INSTALL_STATE.tmp.$$"
-  grep -v -E '^(build_id|profile|profile_state|build_guard_mode|build_evidence|profile_materialized|expected_thermal_files|thermal_layout_family|thermal_layout_files|vnext_experimental_platform)=' "$INSTALL_STATE" > "$tmp" 2>/dev/null || true
+  grep -v -E '^(device|android|build_id|incremental|fingerprint|build_state|profile_source_build|profile_source_incremental|profile_source_fingerprint|profile|profile_state|build_guard_mode|build_evidence|profile_materialized|expected_thermal_files|thermal_layout_family|thermal_layout_files|vnext_experimental_platform)=' "$INSTALL_STATE" > "$tmp" 2>/dev/null || true
+  printf '%s\n' "device=$CURRENT_DEVICE" >> "$tmp"
+  printf '%s\n' "android=$CURRENT_ANDROID" >> "$tmp"
   printf '%s\n' "build_id=$CURRENT_BUILD" >> "$tmp"
+  printf '%s\n' "incremental=$CURRENT_INCREMENTAL" >> "$tmp"
+  printf '%s\n' "fingerprint=$CURRENT_FINGERPRINT" >> "$tmp"
+  printf '%s\n' "build_state=dynamic_${CURRENT_DEVICE}_${CURRENT_BUILD}_${CURRENT_INCREMENTAL}" >> "$tmp"
+  printf '%s\n' "profile_source_build=$CURRENT_BUILD" >> "$tmp"
+  printf '%s\n' "profile_source_incremental=$CURRENT_INCREMENTAL" >> "$tmp"
+  printf '%s\n' "profile_source_fingerprint=$CURRENT_FINGERPRINT" >> "$tmp"
   printf '%s\n' "profile=dynamic/$CURRENT_DEVICE/android$CURRENT_ANDROID" >> "$tmp"
   printf '%s\n' "profile_state=dynamic_stock_validated_$evidence" >> "$tmp"
   printf '%s\n' "build_guard_mode=dynamic_local_validation_vnext" >> "$tmp"
@@ -98,9 +106,19 @@ if [ -r "$ZRAM_NORMALIZE" ]; then ZRAM_CONFIG_FILE="$CONFIG_FILE" sh "$ZRAM_NORM
 CURRENT_DEVICE="$(getprop ro.product.device 2>/dev/null || true)"
 CURRENT_ANDROID="$(getprop ro.build.version.release 2>/dev/null || true)"
 CURRENT_BUILD="$(getprop ro.build.id 2>/dev/null || true)"
+CURRENT_INCREMENTAL="$(getprop ro.build.version.incremental 2>/dev/null || true)"
+CURRENT_FINGERPRINT="$(getprop ro.build.fingerprint 2>/dev/null || true)"
+[ -n "$CURRENT_INCREMENTAL" ] || CURRENT_INCREMENTAL=unknown
+[ -n "$CURRENT_FINGERPRINT" ] || CURRENT_FINGERPRINT=unknown
 INSTALLED_BUILD="none"
+INSTALLED_INCREMENTAL="none"
+INSTALLED_FINGERPRINT="none"
 [ -r "$INSTALL_STATE" ] && INSTALLED_BUILD="$(grep -E '^build_id=' "$INSTALL_STATE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\r')"
+[ -r "$INSTALL_STATE" ] && INSTALLED_INCREMENTAL="$(grep -E '^incremental=' "$INSTALL_STATE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\r')"
+[ -r "$INSTALL_STATE" ] && INSTALLED_FINGERPRINT="$(grep -E '^fingerprint=' "$INSTALL_STATE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\r')"
 [ -n "$INSTALLED_BUILD" ] || INSTALLED_BUILD=none
+[ -n "$INSTALLED_INCREMENTAL" ] || INSTALLED_INCREMENTAL=none
+[ -n "$INSTALLED_FINGERPRINT" ] || INSTALLED_FINGERPRINT=none
 
 vnext_experimental=0
 case "$CURRENT_DEVICE:$CURRENT_ANDROID" in tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17|cubs:17|grizzly:17|kodiak:17|yogi:17) vnext_experimental=1 ;; esac
@@ -117,12 +135,14 @@ cfg_set THERMAL_BUILD_ID "$CURRENT_BUILD"
 if [ "$build_evidence" = dynamic_unverified ]; then cfg_set DYNAMIC_UNVERIFIED_BUILD 1; else cfg_set DYNAMIC_UNVERIFIED_BUILD 0; fi
 if [ "$vnext_experimental" = 1 ]; then
   cfg_set CANARY_DIAGNOSTIC_MODE 1
-  cfg_set AUTO_PROFILE_SWITCH 0
+  cfg_set AUTO_PROFILE_SWITCH 1
   cfg_set VNEXT_EXPERIMENTAL_PLATFORM 1
+  cfg_set VNEXT_OTA_POLICY automatic_stock_rematerialization
 else
   cfg_set CANARY_DIAGNOSTIC_MODE 0
   cfg_set AUTO_PROFILE_SWITCH 1
   cfg_set VNEXT_EXPERIMENTAL_PLATFORM 0
+  cfg_set VNEXT_OTA_POLICY automatic_stock_rematerialization
 fi
 
 current_polling="$(cfg_get THERMAL_POLLING_MODE)"
@@ -140,29 +160,17 @@ fi
 needs_materialize=0
 [ -e "$MODDIR/skip_mount" ] && needs_materialize=1
 [ "$CURRENT_BUILD" = "$INSTALLED_BUILD" ] || needs_materialize=1
+[ "$CURRENT_INCREMENTAL" = "$INSTALLED_INCREMENTAL" ] || needs_materialize=1
+[ "$CURRENT_FINGERPRINT" = "$INSTALLED_FINGERPRINT" ] || needs_materialize=1
 [ "$(cfg_get THERMAL_DISABLED)" = 1 ] && needs_materialize=1
-if ! thermal_layout_load_env "$LAYOUT_ENV" 2>/dev/null; then
+if ! thermal_materialization_overlay_valid "$MODDIR" "$current_polling" "$current_outdoor" "$current_recovery" 2>/dev/null; then
   needs_materialize=1
-elif [ "$current_polling" = stock ] && [ "$current_outdoor" = stock ] && [ "$current_recovery" = stock ]; then
-  for required in $THERMAL_LAYOUT_FILES; do
-    if [ -e "$MODDIR/system/vendor/etc/$required" ] || [ -L "$MODDIR/system/vendor/etc/$required" ]; then needs_materialize=1; fi
-  done
-else
-  for required in $THERMAL_LAYOUT_FILES; do [ -s "$MODDIR/system/vendor/etc/$required" ] || needs_materialize=1; done
 fi
-
-experimental_reinstall_required=0
-if [ "$vnext_experimental" = 1 ] && grep -q '^REINSTALL_REQUIRED=yes$' "$MODDIR/guard/reinstall_required" 2>/dev/null; then experimental_reinstall_required=1; fi
 
 if [ "$platform_supported" -eq 1 ]; then
   case "$build_evidence" in exact_verified) msg "- Build evidence: exact verified" ;; dynamic_unverified) msg "- New build detected; using local stock validation" ;; esac
 
-  if [ "$experimental_reinstall_required" = 1 ]; then
-    remove_thermal_overlay
-    cfg_set THERMAL_DISABLED 1
-    msg "! Experimental platform changed firmware"
-    msg "! Reinstall this prerelease before re-enabling Thermal"
-  elif [ "$needs_materialize" -eq 1 ]; then
+  if [ "$needs_materialize" -eq 1 ]; then
     MATERIALIZE_STARTED_MS="$(now_ms)"
     msg "- Materializing validated Thermal state"
     polling="$current_polling"
@@ -177,7 +185,7 @@ if [ "$platform_supported" -eq 1 ]; then
       case "$layout_count" in ''|*[!0-9]*) ;; *) [ "$layout_count" -ge 3 ] 2>/dev/null && layout_count_valid=1 || true ;; esac
       if [ "$layout_count_valid" = 1 ]; then
         cfg_set THERMAL_DISABLED 0
-        rm -f "$MODDIR/skip_mount" "$MODDIR/guard/disabled_reason" 2>/dev/null || true
+        rm -f "$MODDIR/skip_mount" "$MODDIR/guard/disabled_reason" "$MODDIR/guard/profile_stale_after_ota" "$MODDIR/guard/reinstall_required" 2>/dev/null || true
         update_install_state_build "$build_evidence"
         msg "- Local structure, diff and Outdoor validation passed"
         msg "- Layout: $THERMAL_LAYOUT_FAMILY ($layout_count files)"
@@ -193,10 +201,12 @@ if [ "$platform_supported" -eq 1 ]; then
       msg "! Stock layout could not be validated"
       msg "! Thermal disabled; ZRAM remains available"
     fi
+    [ -s "$MODDIR/tools/debug/status-lib.sh" ] && MODDIR="$MODDIR" sh "$MODDIR/tools/debug/status-lib.sh" update >/dev/null 2>&1 || true
   fi
 else
   remove_thermal_overlay
   cfg_set THERMAL_DISABLED 1
+  [ -s "$MODDIR/tools/debug/status-lib.sh" ] && MODDIR="$MODDIR" sh "$MODDIR/tools/debug/status-lib.sh" update >/dev/null 2>&1 || true
   msg "! Unsupported device or Android version"
   msg "- Device: ${CURRENT_DEVICE:-unknown}"
   msg "- Android: ${CURRENT_ANDROID:-unknown}"
