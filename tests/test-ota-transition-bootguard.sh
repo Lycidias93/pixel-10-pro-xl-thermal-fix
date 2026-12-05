@@ -91,6 +91,11 @@ grep -Fq 'BOOTGUARD_SUCCESS_VERIFY=pass' "$tmp/success.out"
 [[ "$(cat "$guard/fail_count")" = 0 ]]
 grep -Fq 'transition_pending=no' "$guard/platform-transition.env"
 grep -Fq 'phase=runtime_verified' "$guard/platform-transition.env"
+MODDIR="$mod" CONFIG_FILE="$cfg" \
+THERMAL_DEVICE=mustang THERMAL_ANDROID=17 THERMAL_BUILD_ID=BUILD.NEW \
+sh "$bootguard" needs-full-verify > "$tmp/fast-check.out"
+grep -Fq 'mode=fast' "$tmp/fast-check.out"
+grep -Fq 'reason=unchanged_verified_state' "$tmp/fast-check.out"
 
 eval_line="$(grep -n 'sh "$BOOTGUARD" evaluate' "$post_fs" | head -n1 | cut -d: -f1)"
 prepare_line="$(grep -n 'sh "$TRANSITION" prepare' "$post_fs" | head -n1 | cut -d: -f1)"

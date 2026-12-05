@@ -292,10 +292,10 @@ success_verify() {
     return 25
   }
 
-  success
   if [ -r "$TRANSITION_HELPER" ]; then
     MODDIR="$MODDIR" CONFIG_FILE="$CONFIG_FILE" sh "$TRANSITION_HELPER" complete >> "$L" 2>&1 || true
   fi
+  success
   printf '%s\n' 'BOOTGUARD_SUCCESS_VERIFY=pass'
   printf '%s\n' "BOOTGUARD_SUCCESS_VERIFY_REASON=${reason:-verified}"
   log "BOOTGUARD_SUCCESS_VERIFY_PASS reason=${reason:-verified}"
