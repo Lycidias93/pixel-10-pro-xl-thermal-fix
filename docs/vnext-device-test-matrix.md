@@ -47,7 +47,7 @@ The initial Tensor G6 policy is deliberately narrower than Pixel 9/10:
 2. Outdoor Safe is capped at `+1 C` and may change only the exact master `VIRTUAL-SKIN` sensor in the real G6 `thermal_info_config_common.json` layout; CPU/SOC derivative sensors, WLAN/BT/MMW, modem, charge and protection objects are explicit non-target regression guards;
 3. `cellular-emergency`, `VIRTUAL-SKIN-*` derivative/model/charging sensors and `OVER-35C` sensors are not Outdoor targets on Pixel 11;
 4. pTune coexistence override is blocked;
-5. automatic OTA profile switching is disabled and firmware transitions require reinstall while Pixel 11 remains experimental;
+5. firmware transitions auto-quarantine stale overlays and automatically revalidate locally on boot via `auto-profile-switch.sh` (preserving forced full Bootguard verification and failing closed to `THERMAL_DISABLED=1` if stock validation fails);
 6. local graph/materialization validation is not a runtime-verification claim.
 
 The Pixel 11 Pro source archive established the new graph layout and the continued 300-second stock polling behavior. Runtime acceptance is tracked separately and is now complete for the exact PR #194 candidate on `grizzly` / build `CD1A.260714.001.A9`.
