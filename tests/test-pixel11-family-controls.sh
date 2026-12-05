@@ -29,7 +29,7 @@ cp "$repo_root/tools/bootguard/compat-check-vnext.sh" "$readiness_mod/tools/boot
 cp "$repo_root/tools/core/supported-build.sh" "$readiness_mod/tools/core/supported-build.sh" 2>/dev/null || { mkdir -p "$readiness_mod/tools/core"; cp "$repo_root/tools/core/supported-build.sh" "$readiness_mod/tools/core/supported-build.sh"; }
 cp "$repo_root/tools/core/thermal-layout.sh" "$readiness_mod/tools/core/thermal-layout.sh"
 cp "$repo_root/supported_versions.json" "$readiness_mod/supported_versions.json"
-printf '%s\n' 'version=2.1.0-alpha.10' 'versionCode=1016260' > "$readiness_mod/module.prop"
+printf '%s\n' 'version=2.1.0-alpha.11' 'versionCode=1016261' > "$readiness_mod/module.prop"
 THERMAL_DEVICE=grizzly THERMAL_ANDROID=17 THERMAL_BUILD_ID=G6_FAMILY_TEST MODDIR="$readiness_mod" \
   sh "$repo_root/tools/debug/vnext-readiness-summary.sh" > "$tmp/readiness.out"
 grep -Fxq 'experimental_platform=no' "$tmp/readiness.out"

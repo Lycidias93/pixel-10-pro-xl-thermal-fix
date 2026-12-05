@@ -124,7 +124,7 @@ setup_g6_ota_case() {
     cp "$repo_root/$path" "$mod/$path"
   done
   cp "$repo_root/supported_versions.json" "$mod/supported_versions.json"
-  printf '%s\n' 'version=2.1.0-alpha.10' 'versionCode=1016260' > "$mod/module.prop"
+  printf '%s\n' 'version=2.1.0-alpha.11' 'versionCode=1016261' > "$mod/module.prop"
   printf '%s\n' \
     'device=grizzly' \
     'android=17' \
@@ -308,7 +308,7 @@ for path in \
   cp "$repo_root/$path" "$exp_mod/$path"
 done
 cp "$repo_root/supported_versions.json" "$exp_mod/supported_versions.json"
-printf '%s\n' 'version=2.1.0-alpha.10' 'versionCode=1016260' > "$exp_mod/module.prop"
+printf '%s\n' 'version=2.1.0-alpha.11' 'versionCode=1016261' > "$exp_mod/module.prop"
 printf '%s\n' \
   'device=stallion' \
   'android=17' \

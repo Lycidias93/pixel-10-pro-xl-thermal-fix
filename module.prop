@@ -1,7 +1,7 @@
 id=pixel-10-pro-xl-thermal-fix
 name=Pixel Thermal & Memory Control
-version=2.1.0-alpha.10
-versionCode=1016260
+version=2.1.0-alpha.11
+versionCode=1016261
 author=Lycidias93, marx161, Codecity001
-description=vNext alpha.10 prerelease: Pixel 9/10/11 sparse Thermal materialization with stock/no-overlay parity, independent Pixel 11 HotHysteresis and MaxReleaseStep recovery toggles, conservative Tensor G6 timing policy, WebUI Core 0.7.2, persistent memory controls, stock-derived Thermal profiles, and ZRAM 100%.
+description=vNext alpha.11 prerelease: fail-closed automatic OTA Thermal revalidation, 0755/0644 overlay permissions, Action state sync, Pixel 9/10/11 sparse Thermal materialization with stock/no-overlay parity, independent Pixel 11 HotHysteresis and MaxReleaseStep recovery toggles, WebUI Core 0.7.2, persistent memory controls, and ZRAM 100%.
 updateJson=https://raw.githubusercontent.com/Lycidias93/pixel-10-pro-xl-thermal-fix/main/update-prerelease.json

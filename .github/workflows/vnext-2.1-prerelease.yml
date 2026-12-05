@@ -1,4 +1,4 @@
-name: Publish vNext 2.1.0-alpha.10 Prerelease
+name: Publish vNext 2.1.0-alpha.11 Prerelease
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       confirmation:
-        description: Type PUBLISH_V2_1_0_ALPHA_10
+        description: Type PUBLISH_V2_1_0_ALPHA_11
         required: true
         type: string
 
@@ -28,10 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      RELEASE_TAG: 'v2.1.0-alpha.10'
-      RELEASE_ASSET: 'pixel-thermal-memory-control-2.1.0-alpha.10.zip'
-      RELEASE_TITLE: 'Pixel Thermal & Memory Control 2.1.0-alpha.10'
-      RELEASE_NOTES: 'release-notes/2.1.0-alpha.10.md'
+      RELEASE_TAG: 'v2.1.0-alpha.11'
+      RELEASE_ASSET: 'pixel-thermal-memory-control-2.1.0-alpha.11.zip'
+      RELEASE_TITLE: 'Pixel Thermal & Memory Control 2.1.0-alpha.11'
+      RELEASE_NOTES: 'release-notes/2.1.0-alpha.11.md'
       EXPECTED_TARGET_SHA: ${{ github.event.inputs.target_commit_sha }}
       EXPECTED_ASSET_SHA256: ${{ github.event.inputs.asset_sha256 }}
       EXPECTED_ASSET_BYTES: ${{ github.event.inputs.asset_bytes }}
@@ -63,18 +63,18 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
-          test "$GITHUB_REF_NAME" = 'vnext-2.1.0-alpha.10'
-          test "$RELEASE_CONFIRMATION" = 'PUBLISH_V2_1_0_ALPHA_10'
+          test "$GITHUB_REF_NAME" = 'vnext-2.1.0-alpha.11'
+          test "$RELEASE_CONFIRMATION" = 'PUBLISH_V2_1_0_ALPHA_11'
           [[ "$EXPECTED_TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$EXPECTED_ASSET_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$EXPECTED_ASSET_BYTES" =~ ^[0-9]+$ ]]
           test "$GITHUB_SHA" = "$EXPECTED_TARGET_SHA"
-          test "$(sed -n 's/^version=//p' module.prop | head -n1)" = '2.1.0-alpha.10'
-          test "$(sed -n 's/^versionCode=//p' module.prop | head -n1)" = '1016260'
-          grep -Fq '"version": "2.1.0-alpha.10"' update-prerelease.json
-          grep -Fq '"versionCode": 1016260' update-prerelease.json
-          grep -Fq '/v2.1.0-alpha.10/pixel-thermal-memory-control-2.1.0-alpha.10.zip' update-prerelease.json
-          grep -Fq '## New in 2.1.0-alpha.10' "$RELEASE_NOTES"
+          test "$(sed -n 's/^version=//p' module.prop | head -n1)" = '2.1.0-alpha.11'
+          test "$(sed -n 's/^versionCode=//p' module.prop | head -n1)" = '1016261'
+          grep -Fq '"version": "2.1.0-alpha.11"' update-prerelease.json
+          grep -Fq '"versionCode": 1016261' update-prerelease.json
+          grep -Fq '/v2.1.0-alpha.11/pixel-thermal-memory-control-2.1.0-alpha.11.zip' update-prerelease.json
+          grep -Fq '## New in 2.1.0-alpha.11' "$RELEASE_NOTES"
           grep -Fq '## Supported families' "$RELEASE_NOTES"
           grep -Fq 'https://github.com/Lycidias93/android-root-module-webui-template' "$RELEASE_NOTES"
           grep -Fq '## Compatibility and safety' "$RELEASE_NOTES"
@@ -221,7 +221,7 @@ jobs:
           test "$(gh api "repos/${GITHUB_REPOSITORY}/releases/$draft_release_id" --jq '.draft')" = false
           test "$(gh api "repos/${GITHUB_REPOSITORY}/releases/$draft_release_id" --jq '.prerelease')" = true
           public_body="$(gh api "repos/${GITHUB_REPOSITORY}/releases/$draft_release_id" --jq '.body')"
-          printf '%s\n' "$public_body" | grep -Fq '## New in 2.1.0-alpha.10'
+          printf '%s\n' "$public_body" | grep -Fq '## New in 2.1.0-alpha.11'
           printf '%s\n' "$public_body" | grep -Fq '## Supported families'
           printf '%s\n' "$public_body" | grep -Fq 'https://github.com/Lycidias93/android-root-module-webui-template'
           ! printf '%s\n' "$public_body" | grep -Eq 'SHA-256|workflow run|RESULT:|versionCode|candidate bytes|package entries'
@@ -234,4 +234,4 @@ jobs:
           gh release download "$RELEASE_TAG" --pattern "$RELEASE_ASSET" --dir public-download
           test "$(sha256sum "public-download/$RELEASE_ASSET" | awk '{print $1}')" = "$EXPECTED_ASSET_SHA256"
           test "$(stat -c %s "public-download/$RELEASE_ASSET")" = "$EXPECTED_ASSET_BYTES"
-          printf '%s\n' 'RESULT: VNEXT_ALPHA10_PUBLIC_PRERELEASE_VERIFY_PASS'
+          printf '%s\n' 'RESULT: VNEXT_ALPHA11_PUBLIC_PRERELEASE_VERIFY_PASS'
