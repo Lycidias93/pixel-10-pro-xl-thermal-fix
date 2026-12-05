@@ -2,6 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HELPER="$ROOT/tools/zram/page-cluster-control.sh"
+NORMALIZE="$ROOT/tools/zram/config-normalize.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/state"
@@ -25,6 +26,13 @@ test "$(cat "$TMP/page-cluster")" = 0
 grep -Fqx 'boot_id=boot-test-2' "$TMP/state/status.env"
 grep -Fqx 'desired_mode=zero' "$TMP/state/status.env"
 grep -Fqx 'applied_by_module=yes' "$TMP/state/status.env"
+env ZRAM_CONFIG_FILE="$TMP/config.env" sh "$NORMALIZE" > /dev/null
+cfg_sha="$(sha256sum "$TMP/config.env" | awk '{print $1}')"
+printf '3' > "$TMP/page-cluster"
+env ZRAM_CONFIG_FILE="$TMP/config.env" PAGE_CLUSTER_STATE_DIR="$TMP/state" PAGE_CLUSTER_PATH="$TMP/page-cluster" PAGE_CLUSTER_SWAPS_FILE="$TMP/swaps" PAGE_CLUSTER_BOOT_ID_FILE="$TMP/boot_id" PAGE_CLUSTER_CALLER=test_reboot_idempotent sh "$HELPER" reconcile | grep -F 'RESULT: PAGE_CLUSTER_RECONCILE_PASS desired=zero action=applied'
+test "$(sha256sum "$TMP/config.env" | awk '{print $1}')" = "$cfg_sha"
+env ZRAM_CONFIG_FILE="$TMP/config.env" sh "$NORMALIZE" > /dev/null
+test "$(sha256sum "$TMP/config.env" | awk '{print $1}')" = "$cfg_sha"
 
 env ZRAM_CONFIG_FILE="$TMP/config.env" PAGE_CLUSTER_STATE_DIR="$TMP/state" PAGE_CLUSTER_PATH="$TMP/page-cluster" PAGE_CLUSTER_SWAPS_FILE="$TMP/swaps" PAGE_CLUSTER_BOOT_ID_FILE="$TMP/boot_id" PAGE_CLUSTER_CALLER=test sh "$HELPER" restore | grep -F 'RESULT: PAGE_CLUSTER_RESTORE_PASS'
 test "$(cat "$TMP/page-cluster")" = 3

@@ -14,6 +14,11 @@ cfg_get() {
 cfg_set() {
   key="$1"
   value="$2"
+  if [ -r "$CONFIG_FILE" ] &&
+     [ "$(grep -c -E "^${key}=" "$CONFIG_FILE" 2>/dev/null || true)" = 1 ] &&
+     [ "$(cfg_get "$key")" = "$value" ]; then
+    return 0
+  fi
   mkdir -p "${CONFIG_FILE%/*}" 2>/dev/null || true
   touch "$CONFIG_FILE" 2>/dev/null || true
   tmp="$CONFIG_FILE.tmp.$$"
