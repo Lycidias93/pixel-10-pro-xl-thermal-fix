@@ -12,9 +12,38 @@ for device in cubs grizzly kodiak yogi; do
   [[ "$(thermal_device_family "$device")" = pixel11 ]] || { echo "FAIL family_$device"; exit 2; }
 done
 . "$repo_root/tools/core/outdoor-runtime-policy.sh"
-[[ "$(thermal_outdoor_max_delta grizzly 17 G6_FAMILY_TEST)" = 1 ]]
+for device in cubs grizzly kodiak yogi; do
+  ! thermal_outdoor_experimental_platform "$device" 17 || { echo "FAIL still_experimental_$device"; exit 2; }
+  thermal_outdoor_g6_platform "$device" 17 || { echo "FAIL not_g6_platform_$device"; exit 2; }
+  [[ "$(thermal_outdoor_max_delta "$device" 17 G6_FAMILY_TEST)" = 1 ]] || { echo "FAIL max_delta_$device"; exit 2; }
+done
+for device in tokay stallion; do
+  thermal_outdoor_experimental_platform "$device" 17 || { echo "FAIL lost_experimental_$device"; exit 2; }
+done
 thermal_outdoor_profile_admitted outdoor-safe grizzly 17 G6_FAMILY_TEST
 ! thermal_outdoor_profile_admitted outdoor-plus grizzly 17 G6_FAMILY_TEST
+
+readiness_mod="$tmp/readiness-mod"
+mkdir -p "$readiness_mod/tools/bootguard" "$readiness_mod/guard"
+cp "$repo_root/tools/bootguard/compat-check-vnext.sh" "$readiness_mod/tools/bootguard/compat-check-vnext.sh"
+cp "$repo_root/tools/core/supported-build.sh" "$readiness_mod/tools/core/supported-build.sh" 2>/dev/null || { mkdir -p "$readiness_mod/tools/core"; cp "$repo_root/tools/core/supported-build.sh" "$readiness_mod/tools/core/supported-build.sh"; }
+cp "$repo_root/tools/core/thermal-layout.sh" "$readiness_mod/tools/core/thermal-layout.sh"
+cp "$repo_root/supported_versions.json" "$readiness_mod/supported_versions.json"
+printf '%s\n' 'version=2.1.0-alpha.10' 'versionCode=1016260' > "$readiness_mod/module.prop"
+THERMAL_DEVICE=grizzly THERMAL_ANDROID=17 THERMAL_BUILD_ID=G6_FAMILY_TEST MODDIR="$readiness_mod" \
+  sh "$repo_root/tools/debug/vnext-readiness-summary.sh" > "$tmp/readiness.out"
+grep -Fxq 'experimental_platform=no' "$tmp/readiness.out"
+grep -Fxq 'g6_include_graph_platform=yes' "$tmp/readiness.out"
+grep -Fxq 'ptune_override_policy=blocked_pixel11_family' "$tmp/readiness.out"
+
+for file in \
+  "$repo_root/customize.sh" \
+  "$repo_root/tools/core/install-thermal-overlay.sh" \
+  "$repo_root/action.sh" \
+  "$repo_root/tools/ptune/ptune-guard.sh" \
+  "$repo_root/tools/menu/install-options-menu.sh"; do
+  grep -Fq 'blocked_pixel11_family' "$file" || { echo "FAIL missing_blocked_pixel11_family_$file"; exit 2; }
+done
 
 menu="$repo_root/tools/menu/install-options-menu.sh"
 grep -Fq 'mc_cycle2 "Recovery · HotHysteresis" "Disabled" "Enabled"' "$menu"
