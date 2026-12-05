@@ -47,19 +47,19 @@ thermal_install_overlay() {
   . "$LAYOUT_HELPER"
 
   if thermal_layout_is_g6_device "$device"; then
-    # Pixel 11 is intentionally admitted as an experimental vNext platform.
-    # Classic 300 s PollingDelay remains stock. Family-local recovery controls
-    vnext_experimental=1
-    config_set CANARY_DIAGNOSTIC_MODE 1
+    # Pixel 11 Tensor G6 stable line: classic 300 s PollingDelay stays stock,
+    # Outdoor Safe is capped at +1 C on exact VIRTUAL-SKIN, and pTune remains blocked.
+    vnext_experimental=0
+    config_set CANARY_DIAGNOSTIC_MODE 0
     config_set AUTO_PROFILE_SWITCH 1
-    config_set VNEXT_EXPERIMENTAL_PLATFORM 1
+    config_set VNEXT_EXPERIMENTAL_PLATFORM 0
     config_set VNEXT_OTA_POLICY automatic_stock_rematerialization
-    config_set PTUNE_OVERRIDE_POLICY blocked_experimental_platform
+    config_set PTUNE_OVERRIDE_POLICY blocked_pixel11_family
     config_set ALLOW_THERMAL_WITH_PTUNE 0
     config_set RISK_ACK_PTUNE_THERMAL_COLLISION none
     config_set VNEXT_G6_GRAPH_PLATFORM 1
     config_set THERMAL_POLLING_POLICY classic_polling_stock_family_controls
-    ui_print "! Pixel 11 vNext experimental platform"
+    ui_print "- Pixel 11 Tensor G6 platform (stable)"
     ui_print "- Include-graph Thermal validation is required"
     ui_print "- Classic 300 s PollingDelay remains stock"
     ui_print "- Outdoor Safe is limited to the exact VIRTUAL-SKIN sensor"

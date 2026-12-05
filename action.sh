@@ -121,7 +121,9 @@ INSTALLED_FINGERPRINT="none"
 [ -n "$INSTALLED_FINGERPRINT" ] || INSTALLED_FINGERPRINT=none
 
 vnext_experimental=0
-case "$CURRENT_DEVICE:$CURRENT_ANDROID" in tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17|cubs:17|grizzly:17|kodiak:17|yogi:17) vnext_experimental=1 ;; esac
+case "$CURRENT_DEVICE:$CURRENT_ANDROID" in tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17) vnext_experimental=1 ;; esac
+vnext_g6=0
+case "$CURRENT_DEVICE:$CURRENT_ANDROID" in cubs:17|grizzly:17|kodiak:17|yogi:17) vnext_g6=1 ;; esac
 
 platform_supported=0
 build_evidence=unsupported_platform
@@ -143,6 +145,11 @@ else
   cfg_set AUTO_PROFILE_SWITCH 1
   cfg_set VNEXT_EXPERIMENTAL_PLATFORM 0
   cfg_set VNEXT_OTA_POLICY automatic_stock_rematerialization
+  if [ "$vnext_g6" = 1 ]; then
+    cfg_set PTUNE_OVERRIDE_POLICY blocked_pixel11_family
+    cfg_set ALLOW_THERMAL_WITH_PTUNE 0
+    cfg_set RISK_ACK_PTUNE_THERMAL_COLLISION none
+  fi
 fi
 
 current_polling="$(cfg_get THERMAL_POLLING_MODE)"

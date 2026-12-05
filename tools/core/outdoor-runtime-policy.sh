@@ -1,7 +1,8 @@
 #!/system/bin/sh
 # Runtime admission for non-stock Thermal profiles.
-# Pixel 10 retains the verified +3 C envelope. Experimental Pixel 9/10a and
-# Pixel 11 platforms are capped at +1 C until device runtime evidence expands it.
+# Pixel 10 retains the verified +3 C envelope. Pixel 11 is capped at +1 C on
+# exact VIRTUAL-SKIN. Experimental Pixel 9/10a targets remain capped at +1 C
+# until device runtime evidence expands them.
 
 case "${0##*/}" in
   patch-thermal.sh)
@@ -50,7 +51,7 @@ thermal_outdoor_platform_supported() {
 
 thermal_outdoor_experimental_platform() {
   case "${1:-unknown}:${2:-unknown}" in
-    tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17|cubs:17|grizzly:17|kodiak:17|yogi:17) return 0 ;;
+    tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17) return 0 ;;
     *) return 1 ;;
   esac
 }

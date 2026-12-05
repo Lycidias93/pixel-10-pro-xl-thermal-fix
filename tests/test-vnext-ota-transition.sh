@@ -136,8 +136,8 @@ THERMAL_DISABLED=0
 THERMAL_POLLING_MODE=$polling
 THERMAL_OUTDOOR_PROFILE=$outdoor
 PIXEL11_HYSTERESIS_MODE=$recovery
-VNEXT_EXPERIMENTAL_PLATFORM=1
-CANARY_DIAGNOSTIC_MODE=1
+VNEXT_EXPERIMENTAL_PLATFORM=0
+CANARY_DIAGNOSTIC_MODE=0
 AUTO_PROFILE_SWITCH=1
 VNEXT_OTA_POLICY=automatic_stock_rematerialization
 CFG
@@ -221,7 +221,7 @@ mrs_cfg="$mrs_data/config.env"
   sh "$mrs_mod/tools/core/auto-profile-switch.sh"
 )
 grep -q '^THERMAL_DISABLED=0$' "$mrs_cfg"
-grep -q '^CANARY_DIAGNOSTIC_MODE=1$' "$mrs_cfg"
+grep -q '^CANARY_DIAGNOSTIC_MODE=0$' "$mrs_cfg"
 grep -q '^build_id=CP4A.261205.008.B2$' "$mrs_mod/install-state.txt"
 grep -q '^incremental=16937301$' "$mrs_mod/install-state.txt"
 grep -q '^fingerprint=google/grizzly/new$' "$mrs_mod/install-state.txt"
@@ -286,6 +286,63 @@ MODDIR="$bad_mod" THERMAL_ADB_ROOT="$tmp/g6-ota-bad" THERMAL_DATA_ROOT="$bad_dat
 grep -q '^RECOVERY_DISPLAY=Disabled$' "$bad_mod/guard/manager-status.env"
 grep -q '^RECOVERY_ICON=🔴$' "$bad_mod/guard/manager-status.env"
 grep -q '^THERMAL_DISPLAY=Disabled$' "$bad_mod/guard/manager-status.env"
+
+# 3b) Experimental target (e.g. stallion) retains CANARY_DIAGNOSTIC_MODE=1 after OTA auto-rematerialization.
+exp_mod="$tmp/exp-ota/module"
+exp_data="$tmp/exp-ota/data"
+exp_src="$tmp/exp-ota/source"
+exp_cfg="$exp_data/config.env"
+mkdir -p "$exp_mod/tools/core" "$exp_mod/guard" "$exp_mod/system/vendor/etc" "$exp_data" "$exp_src"
+for path in \
+  tools/core/platform-transition.sh \
+  tools/core/auto-profile-switch.sh \
+  tools/core/supported-build.sh \
+  tools/core/outdoor-runtime-policy.sh \
+  tools/core/thermal-layout.sh \
+  tools/core/patch-thermal-vnext-core.sh \
+  tools/core/patch-thermal.sh \
+  tools/core/verify-outdoor-delta.sh \
+  tools/core/validation-state.sh \
+  tools/core/patch-thermal-validated-vnext.sh \
+  tools/core/patch-thermal-validated.sh; do
+  cp "$repo_root/$path" "$exp_mod/$path"
+done
+cp "$repo_root/supported_versions.json" "$exp_mod/supported_versions.json"
+printf '%s\n' 'version=2.1.0-alpha.10' 'versionCode=1016260' > "$exp_mod/module.prop"
+printf '%s\n' \
+  'device=stallion' \
+  'android=17' \
+  'build_id=ZP11.260717.006' \
+  'incremental=100' \
+  'fingerprint=google/stallion/old' > "$exp_mod/install-state.txt"
+cat > "$exp_cfg" <<'CFG'
+THERMAL_DISABLED=0
+THERMAL_POLLING_MODE=mod
+THERMAL_OUTDOOR_PROFILE=stock
+VNEXT_EXPERIMENTAL_PLATFORM=1
+CANARY_DIAGNOSTIC_MODE=1
+AUTO_PROFILE_SWITCH=1
+VNEXT_OTA_POLICY=automatic_stock_rematerialization
+CFG
+for f in thermal_info_config.json thermal_info_config_charge.json thermal_info_config_lpm.json; do
+  cat > "$exp_src/$f" <<'JSON'
+{
+  "Sensors": [
+    {"Name": "VIRTUAL-SKIN", "HotThreshold": [39, 43], "PollingDelay": 300000}
+  ]
+}
+JSON
+done
+(
+  export MODDIR="$exp_mod" THERMAL_DATA_ROOT="$exp_data" CONFIG_FILE="$exp_cfg" THERMAL_CONFIG_FILE="$exp_cfg"
+  export THERMAL_SOURCE_DIR="$exp_src" THERMAL_VENDOR_DIR="$exp_src"
+  export THERMAL_DEVICE=stallion THERMAL_ANDROID=17 THERMAL_SDK=37 THERMAL_BUILD_ID=ZP11.260801.001
+  export THERMAL_INCREMENTAL=101 THERMAL_FINGERPRINT=google/stallion/new
+  sh "$exp_mod/tools/core/platform-transition.sh" prepare >/dev/null
+  sh "$exp_mod/tools/core/auto-profile-switch.sh"
+)
+grep -q '^THERMAL_DISABLED=0$' "$exp_cfg"
+grep -q '^CANARY_DIAGNOSTIC_MODE=1$' "$exp_cfg"
 
 # 4) Verify action.sh state-sync & badge-refresh contract.
 grep -Fq 'incremental=$CURRENT_INCREMENTAL' "$repo_root/action.sh"
