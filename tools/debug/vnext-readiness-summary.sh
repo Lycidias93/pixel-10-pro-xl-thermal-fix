@@ -24,12 +24,13 @@ kv() {
 experimental=no
 g6_graph=no
 case "$DEVICE:$ANDROID" in
-  tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17|cubs:17|grizzly:17|kodiak:17|yogi:17) experimental=yes ;;
+  tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17) experimental=yes ;;
 esac
 case "$DEVICE:$ANDROID" in cubs:17|grizzly:17|kodiak:17|yogi:17) g6_graph=yes ;; esac
 
 ptune_policy=available_guarded
 [ "$experimental" = yes ] && ptune_policy=blocked_experimental_platform
+[ "$g6_graph" = yes ] && ptune_policy=blocked_pixel11_family
 polling_policy=stock_or_mod
 [ "$g6_graph" = yes ] && polling_policy=stock_only_pending_runtime_evidence
 

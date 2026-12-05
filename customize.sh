@@ -152,7 +152,11 @@ THERMAL_INSTALL_ENABLED=0
 build_evidence="unsupported_platform"
 vnext_experimental=0
 case "$device:$android" in
-  tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17|cubs:17|grizzly:17|kodiak:17|yogi:17) vnext_experimental=1 ;;
+  tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17) vnext_experimental=1 ;;
+esac
+vnext_g6=0
+case "$device:$android" in
+  cubs:17|grizzly:17|kodiak:17|yogi:17) vnext_g6=1 ;;
 esac
 
 if thermal_supported_platform_check "$SUPPORTED_JSON" "$device" "$android"; then
@@ -184,6 +188,11 @@ if thermal_supported_platform_check "$SUPPORTED_JSON" "$device" "$android"; then
     config_set AUTO_PROFILE_SWITCH 1
     config_set VNEXT_EXPERIMENTAL_PLATFORM 0
     config_set VNEXT_OTA_POLICY automatic_stock_rematerialization
+    if [ "$vnext_g6" = 1 ]; then
+      config_set PTUNE_OVERRIDE_POLICY blocked_pixel11_family
+      config_set ALLOW_THERMAL_WITH_PTUNE 0
+      config_set RISK_ACK_PTUNE_THERMAL_COLLISION none
+    fi
   fi
 else
   config_set THERMAL_DISABLED 1

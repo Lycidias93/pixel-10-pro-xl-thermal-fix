@@ -14,8 +14,10 @@ PTUNE_RISK_ACK_STATE="not_present"
 PTUNE_POLICY_DEVICE="${device:-$(getprop ro.product.device 2>/dev/null || true)}"
 PTUNE_POLICY_ANDROID="${android:-$(getprop ro.build.version.release 2>/dev/null || true)}"
 PTUNE_EXPERIMENTAL_PLATFORM=0
+PTUNE_PIXEL11_BLOCKED=0
 case "$PTUNE_POLICY_DEVICE:$PTUNE_POLICY_ANDROID" in
-  tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17|cubs:17|grizzly:17|kodiak:17|yogi:17) PTUNE_EXPERIMENTAL_PLATFORM=1 ;;
+  tokay:17|caiman:17|komodo:17|comet:17|tegu:17|stallion:17) PTUNE_EXPERIMENTAL_PLATFORM=1 ;;
+  cubs:17|grizzly:17|kodiak:17|yogi:17) PTUNE_PIXEL11_BLOCKED=1 ;;
 esac
 
 if [ "$PTUNE_EXPERIMENTAL_PLATFORM" = 1 ]; then
@@ -24,6 +26,13 @@ if [ "$PTUNE_EXPERIMENTAL_PLATFORM" = 1 ]; then
   PTUNE_OVERRIDE_ALLOWED=0
   PTUNE_OVERRIDE_NAME="blocked_experimental_platform"
   PTUNE_RISK_ACK_STATE="blocked_experimental_platform"
+  PTUNE_GUARD_MODE="strict"
+elif [ "$PTUNE_PIXEL11_BLOCKED" = 1 ]; then
+  ALLOW_THERMAL_WITH_PTUNE=0
+  RISK_ACK_PTUNE_THERMAL_COLLISION=none
+  PTUNE_OVERRIDE_ALLOWED=0
+  PTUNE_OVERRIDE_NAME="blocked_pixel11_family"
+  PTUNE_RISK_ACK_STATE="blocked_pixel11_family"
   PTUNE_GUARD_MODE="strict"
 elif [ "$ALLOW_THERMAL_WITH_PTUNE" = "1" ] && [ "$RISK_ACK_PTUNE_THERMAL_COLLISION" = "I_UNDERSTAND_BOOTLOOP_RISK" ]; then
   PTUNE_OVERRIDE_ALLOWED=1
@@ -82,7 +91,9 @@ if [ -n "$PTUNE_CONFLICT_PATH" ] && [ "$PTUNE_OVERRIDE_ALLOWED" != "1" ]; then
   ui_print "! pTune conflict"
   ui_print "! $PTUNE_CONFLICT_PATH"
   if [ "$PTUNE_EXPERIMENTAL_PLATFORM" = 1 ]; then
-    ui_print "! pTune coexistence is blocked on experimental Pixel 9 / Pixel 10a / Pixel 11 targets"
+    ui_print "! pTune coexistence is blocked on experimental Pixel 9 / Pixel 10a targets"
+  elif [ "$PTUNE_PIXEL11_BLOCKED" = 1 ]; then
+    ui_print "! pTune coexistence is blocked on Pixel 11 targets"
   fi
   ui_print "! pTune guard mode"
   ui_print "! $PTUNE_GUARD_MODE -> $PTUNE_CONFLICT_MODE"

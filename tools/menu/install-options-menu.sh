@@ -209,6 +209,14 @@ pin_pixel11_legacy_controls() {
 }
 
 apply_ptune() {
+  if [ "$DEVICE_FAMILY" = pixel11 ]; then
+    cfg_set PTUNE_OVERRIDE_MENU off
+    cfg_set ALLOW_THERMAL_WITH_PTUNE 0
+    cfg_set RISK_ACK_PTUNE_THERMAL_COLLISION none
+    cfg_set LAST_PTUNE_OVERRIDE 0
+    cfg_set PTUNE_OVERRIDE_POLICY blocked_pixel11_family
+    return 0
+  fi
   if [ "$POLICY_EXPERIMENTAL" = yes ]; then
     cfg_set PTUNE_OVERRIDE_MENU off
     cfg_set ALLOW_THERMAL_WITH_PTUNE 0
