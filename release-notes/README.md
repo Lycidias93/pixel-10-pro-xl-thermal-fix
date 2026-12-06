@@ -9,7 +9,9 @@ Release notes are repository documentation and are never included in the flashab
 - [2.0.1](2.0.1.md) — historical stable release.
 
 ## V2 alpha line
-- [2.1.0-alpha.9](2.1.0-alpha.9.md) — current public prerelease with hardware-accepted Tensor G6 sparse Thermal overlays and byte-exact preservation of untouched stock files.
+- [2.1.0-alpha.11](2.1.0-alpha.11.md) — current public prerelease with automatic OTA Thermal revalidation, Tensor G6 support refinements and reliable unchanged-reboot Bootguard.
+- [2.1.0-alpha.10](2.1.0-alpha.10.md) — previous public prerelease extending sparse/no-overlay Thermal materialization to Pixel 9/10.
+- [2.1.0-alpha.9](2.1.0-alpha.9.md) — previous public prerelease with hardware-accepted Tensor G6 sparse Thermal overlays and byte-exact preservation of untouched stock files.
 - [2.1.0-alpha.7](2.1.0-alpha.7.md) — previous public prerelease with integrated Pixel 11 recovery controls, stock-no-overlay behavior and corrected prerelease updates.
 - [2.1.0-alpha.6](2.1.0-alpha.6.md) — previous public prerelease with experimental Pixel 11 support, HUP-safe standalone WebUI launch and post-Alpha5 reliability fixes.
 - [2.1.0-alpha.5](2.1.0-alpha.5.md) — previous public prerelease with KsuWebUI embedded launch plus the complete user-facing Alpha4 WebUI and reliability changes.

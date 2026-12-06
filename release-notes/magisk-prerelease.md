@@ -1,40 +1,29 @@
-# Pixel Thermal & Memory Control 2.1.0-alpha.9
+# Pixel Thermal & Memory Control 2.1.0-alpha.11
 
-This is a **public vNext prerelease**. Stable users can remain on 2.0.4; Alpha9 promotes the hardware-accepted Pixel 11 sparse-overlay path while retaining the Alpha7 recovery controls and conservative Tensor G6 timing policy.
+This is a **public vNext prerelease** for supported Android 17 Pixel devices. Stable users can stay on 2.0.4. This update includes the Alpha10 changes for users updating directly from Alpha9.
 
-## New in 2.1.0-alpha.9
+## What's new since Alpha9
 
-- **Pixel 11 Thermal overlays are sparse.** On Tensor G6, only Thermal JSON files with a real admitted policy change are materialized under the module overlay.
-- **Untouched stock Thermal files stay outside the overlay.** Unmodified G6 graph members are preserved byte-for-byte, including their original trailing-newline state, so formatting alone cannot create a false sparse-overlay diff.
-- **Full-stock behavior is preserved.** Stock polling + Stock Thermal + Stock recovery still produces no Thermal JSON overlay at all.
-- **Pixel 11 policy is unchanged.** Classic PollingDelay and PassiveDelay remain Stock-only; Outdoor Safe remains capped at +1 °C on the master `VIRTUAL-SKIN` definition in `thermal_info_config_common.json`, while same-named peripheral graph entries stay stock.
-- **Recovery remains independent.** HotHysteresis and MaxReleaseStep keep their separate controls, while only the modified common Thermal config is materialized.
-- **Boot/runtime verification is sparse-aware.** Changed files are verified against generated module output; untouched files are verified against the cached stock source.
+- **Sparse Thermal overlays on Pixel 9/10:** only files with actual admitted Thermal changes are overlaid. Stock settings use the vendor files directly where no changes are needed.
+- **Automatic OTA Thermal revalidation:** firmware updates quarantine stale overlays and revalidate the new stock configuration. Incompatible Thermal changes are disabled while ZRAM remains available.
+- **Pixel 11 support:** the Pixel 11 family now uses normal vNext verification instead of experimental/canary mode. Stock-only polling and timing, the bounded Outdoor Safe +1 °C master-skin target and pTune protection remain.
+- **Tensor G6 ZRAM compatibility:** supported compression is negotiated, including lz4 where applicable. Unavailable Emerald Hill controls are disabled, and obsolete frequency-lock settings are migrated while preserving other supported user choices.
+- **Bootguard:** unchanged verified reboots can use the fast path without unnecessary full validation. Debug and experimental modes retain full checks.
+- **Action and Thermal status fixes:** overlay permissions, firmware-state synchronization and disabled Recovery status reporting are corrected. Unavailable Recovery controls are blocked in the WebUI.
+- **WebUI Core 0.7.2:** the guarded loopback interface retains standalone and embedded launch support, visibility-safe caching and optional ntfy notifications.
 
-## Pixel 11 support
+## Compatibility and updating
 
-| Device | Codename | Alpha9 policy |
-| --- | --- | --- |
-| Pixel 11 | `cubs` | Experimental · Stock polling/timing · Outdoor Safe up to +1 °C |
-| Pixel 11 Pro | `grizzly` | Experimental · Stock polling/timing · Outdoor Safe up to +1 °C |
-| Pixel 11 Pro XL | `kodiak` | Experimental · Stock polling/timing · Outdoor Safe up to +1 °C |
-| Pixel 11 Pro Fold | `yogi` | Experimental · Stock polling/timing · Outdoor Safe up to +1 °C |
-
-## Compatibility and safety
-
-- Pixel 9/9a/10/10a keep the existing full three-file overlay contract; sparse materialization is Pixel 11 / Tensor G6 only.
-- Pixel 11 classic PollingDelay and PassiveDelay controls are not exposed.
-- pTune Thermal coexistence override remains blocked on experimental Pixel 11 targets.
-- ZRAM, Emerald Hill and page-cluster experiments remain separately controlled and reversible where supported.
-- The WebUI remains loopback-only and uses the same guarded typed control surface for standalone and embedded launch paths.
-
-## Updating
-
-Users already on the prerelease channel can update through the normal module update flow after the prerelease channel metadata is promoted. A reboot is required after flashing before judging runtime state.
+- Pixel 9 / 9a / 10a remain experimental with conservative Thermal limits.
+- Pixel 10 and Pixel 11 have distinct family policies; Pixel 11 retains Stock-only classic polling/timing and independent admitted recovery controls.
+- Pixel 11 Emerald Hill frequency controls and pTune coexistence override remain unavailable.
+- This is not a new Stable release or a claim that every supported device/build and root manager has been hardware tested.
+- Prerelease-channel users can update through the normal module update flow. Reboot after flashing before judging runtime state.
+- If validation fails, use the module's status/support information and the normal root-manager disable/reboot recovery path.
 
 ## Credits
 
-- **Harish / Codecity001** — Pixel 11 / Tensor G6 hardware testing, installer/update feedback and Thermal recovery review.
+- **Harish / Codecity001** — Pixel 11 / Tensor G6 testing, ZRAM compatibility, OTA diagnostics and Bootguard fixes.
 - **Allen Chang** — Canary/device evidence and Thermal-profile feedback.
 - **marx161** — original project foundation and earlier module work.
 - **Lycidias93** — integration, validation and release maintenance.
