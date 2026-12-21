@@ -18,7 +18,8 @@ for f in \
   "$REPO_ROOT/uninstall.sh" \
   "$REPO_ROOT/tools/common.sh" \
   "$REPO_ROOT/tools/recovery.sh" \
-  "$REPO_ROOT/tools/memory.sh"; do
+  "$REPO_ROOT/tools/memory.sh" \
+  "$REPO_ROOT/tools/families/pixel11.sh"; do
   if sh -n "$f"; then
     ok "syntax $(basename "$f")"
   else
@@ -33,9 +34,10 @@ trap 'rm -rf "$TMP"' EXIT
 MODDIR="$TMP/mod"
 DATA_DIR="$TMP/data"
 STOCK_ETC="$TMP/stock_vendor_etc"
-mkdir -p "$MODDIR/tools" "$DATA_DIR" "$STOCK_ETC"
+mkdir -p "$MODDIR/tools/families" "$DATA_DIR" "$STOCK_ETC"
 cp "$REPO_ROOT/module.prop" "$MODDIR/"
 cp "$REPO_ROOT/tools/common.sh" "$REPO_ROOT/tools/recovery.sh" "$REPO_ROOT/tools/memory.sh" "$REPO_ROOT/tools/fstab.zram.100p" "$MODDIR/tools/"
+cp "$REPO_ROOT/tools/families/pixel11.sh" "$MODDIR/tools/families/"
 
 # Build a realistic mock Tensor G6 thermal_info_config_common.json with exact expected counts
 # (7 HotHysteresis arrays, 32 MaxReleaseStep bindings).
@@ -102,8 +104,16 @@ export MINI11_INCREMENTAL="123456"
 export MINI11_FINGERPRINT="google/grizzly/grizzly:17/CD1A/123456:user/release-keys"
 
 . "$MODDIR/tools/common.sh"
-. "$MODDIR/tools/recovery.sh"
-. "$MODDIR/tools/memory.sh"
+if load_family grizzly && [ "$FAMILY_NAME" = pixel11 ]; then
+  ok "family dispatcher loads pixel11"
+else
+  ng "family dispatcher failed for grizzly"
+fi
+if ! load_family mustang; then
+  ok "family dispatcher rejects unregistered device"
+else
+  ng "family dispatcher should reject mustang"
+fi
 
 # 2. Test device guard.
 if is_pixel11 grizzly && is_pixel11 cubs && is_pixel11 kodiak && is_pixel11 yogi && ! is_pixel11 mustang; then

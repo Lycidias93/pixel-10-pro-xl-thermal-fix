@@ -32,11 +32,13 @@ action.sh             Volume-button runtime settings & live status menu
 uninstall.sh          Clean removal of config and guard state
 sepolicy.rule         Read-only hal_thermal_default access for sparse overlay
 tools/
-  common.sh           Config, device check, volume-key UI, Bootguard, badges
-  recovery.sh         HotHysteresis + MaxReleaseStep patcher & OTA check
-  memory.sh           ZRAM 100%, vm.page-cluster=0, LMKD 1%
-  fstab.zram.100p     ZRAM 100% fstab overlay
-  resetprop-rs        Property helper binary
+  common.sh             Device-agnostic helpers, family dispatcher, volume-key UI, Bootguard
+  families/
+    pixel11.sh          Pixel 11 (Tensor G6) menus, boot hooks, and status badges
+  recovery.sh           HotHysteresis + MaxReleaseStep patcher & OTA check
+  memory.sh             ZRAM 100%, vm.page-cluster=0, LMKD 1%
+  fstab.zram.100p       ZRAM 100% fstab overlay
+  resetprop-rs          Property helper binary
 ```
 
 ## Recovery / Rollback

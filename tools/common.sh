@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Shared helpers, volume-key UI, config, Bootguard, and badge updater for V3.
+# Shared device-agnostic helpers, family dispatcher, volume-key UI, Bootguard, and badge writer for V3.
 
 MODULE_ID="${MODULE_ID:-pixel-10-pro-xl-thermal-fix}"
 MODDIR="${MODDIR:-/data/adb/modules/$MODULE_ID}"
@@ -57,11 +57,27 @@ device_fingerprint() {
   printf '%s\n' "${MINI11_FINGERPRINT:-$(getprop ro.build.fingerprint 2>/dev/null || printf unknown)}"
 }
 
-is_pixel11() {
+# Family registry: map device codename -> family script under tools/families/<family>.sh
+device_family() {
   case "${1:-$(device_codename)}" in
-    cubs|grizzly|kodiak|yogi) return 0 ;;
-    *) return 1 ;;
+    cubs|grizzly|kodiak|yogi) printf '%s\n' pixel11 ;;
+    *) printf '%s\n' unsupported ;;
   esac
+}
+
+is_pixel11() {
+  [ "$(device_family "${1:-$(device_codename)}")" = pixel11 ]
+}
+
+# Loads the matching family module (e.g. tools/families/pixel11.sh).
+# Sets FAMILY_NAME and FAMILY_SCRIPT. Returns 1 if unsupported or script missing.
+load_family() {
+  FAMILY_NAME="$(device_family "${1:-$(device_codename)}")"
+  FAMILY_SCRIPT="$MODDIR/tools/families/${FAMILY_NAME}.sh"
+  [ "$FAMILY_NAME" != unsupported ] || return 1
+  [ -r "$FAMILY_SCRIPT" ] || return 1
+  . "$FAMILY_SCRIPT"
+  return 0
 }
 
 cfg_get() {
@@ -216,62 +232,12 @@ bootguard_pass() {
   log_line "BOOTGUARD verified_pass"
 }
 
+# Writes the active family's badge string into module.prop description.
 update_badges() {
   [ -r "$MODDIR/module.prop" ] || return 0
-  _g='🟢'; _y='🟡'; _r='🔴'; _w='⚪'
-
-  _hys="$(cfg_get RECOVERY_HYSTERESIS)"; [ -n "$_hys" ] || _hys=0
-  _mrs="$(cfg_get RECOVERY_MAX_RELEASE_STEP)"; [ -n "$_mrs" ] || _mrs=0
-  _rdis="$(cfg_get RECOVERY_DISABLED)"; [ -n "$_rdis" ] || _rdis=0
-
-  if [ "$_rdis" = 1 ]; then
-    _r_txt="$_r Recovery Off"
-  elif [ "$_hys" = 1 ] && [ "$_mrs" = 1 ]; then
-    _r_txt="$_g Combined"
-  elif [ "$_hys" = 1 ]; then
-    _r_txt="$_g HotHysteresis"
-  elif [ "$_mrs" = 1 ]; then
-    _r_txt="$_g MaxReleaseStep"
-  else
-    _r_txt="$_w Recovery Stock"
-  fi
-
-  _z="$(cfg_get ENABLE_ZRAM_100P)"; [ -n "$_z" ] || _z=0
-  _pc="$(cfg_get ZRAM_PAGE_CLUSTER_ZERO)"; [ -n "$_pc" ] || _pc=0
-  _lmk="$(cfg_get LMKD_SWAP_LOW_1PCT)"; [ -n "$_lmk" ] || _lmk=0
-
-  if [ "$_z" = 1 ]; then
-    if grep -Eq '(^|[[:space:]])(/dev/block/zram|/dev/zram|zram)[0-9]+[[:space:]]' /proc/swaps 2>/dev/null &&
-       [ "$(cat /sys/block/zram0/disksize 2>/dev/null || printf 0)" -gt 0 ] 2>/dev/null; then
-      _z_txt="$_g ZRAM 100%"
-    else
-      _z_txt="$_y ZRAM 100%"
-    fi
-  else
-    _z_txt="$_w ZRAM Off"
-  fi
-
-  if [ "$_z" = 1 ] && [ "$_pc" = 1 ]; then
-    if [ "$(tr -d '\r\n' < /proc/sys/vm/page-cluster 2>/dev/null || true)" = 0 ]; then
-      _pc_txt="$_g PC 0"
-    else
-      _pc_txt="$_y PC 0"
-    fi
-  else
-    _pc_txt="$_w PC Stock"
-  fi
-
-  if [ "$_z" = 1 ] && [ "$_lmk" = 1 ]; then
-    if [ "$(getprop ro.lmk.swap_free_low_percentage 2>/dev/null || true)" = 1 ]; then
-      _lmk_txt="$_g LMKD 1%"
-    else
-      _lmk_txt="$_y LMKD 1%"
-    fi
-  else
-    _lmk_txt="$_w LMKD Stock"
-  fi
-
-  _desc="$_r_txt · $_z_txt · $_pc_txt · $_lmk_txt"
+  command -v family_badge_description >/dev/null 2>&1 || return 0
+  _desc="$(family_badge_description)"
+  [ -n "$_desc" ] || return 0
   _tmp="$MODDIR/module.prop.tmp.$$"
   awk -v d="description=$_desc" 'BEGIN{done=0} /^description=/{print d; done=1; next} {print} END{if(!done) print d}' \
     "$MODDIR/module.prop" > "$_tmp" 2>/dev/null && mv "$_tmp" "$MODDIR/module.prop" 2>/dev/null || rm -f "$_tmp" 2>/dev/null || true

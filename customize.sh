@@ -6,27 +6,25 @@ MODDIR="$MODPATH"
 export MODULE_ID MODDIR
 
 set_perm "$MODPATH/tools/resetprop-rs" 0 0 0755
-chmod 0755 "$MODPATH/tools/common.sh" "$MODPATH/tools/recovery.sh" "$MODPATH/tools/memory.sh" 2>/dev/null || true
+chmod 0755 "$MODPATH/tools"/*.sh "$MODPATH/tools/families"/*.sh 2>/dev/null || true
 
 . "$MODPATH/tools/common.sh"
-. "$MODPATH/tools/recovery.sh"
-. "$MODPATH/tools/memory.sh"
-
-ui_header "Pixel Control V3 (Pixel 11)" "Volume-button installer"
 
 DEV="$(device_codename)"
 AND="$(device_android)"
 BLD="$(device_build)"
-msg "- Device:  $DEV"
+
+if ! load_family "$DEV"; then
+  abort "! Unsupported device '$DEV'. No V3 family module registered for this device."
+fi
+
+ui_header "Pixel Control V3 - $(family_label)" "Volume-button installer"
+msg "- Device:  $DEV ($FAMILY_NAME)"
 msg "- Android: $AND"
 msg "- Build:   $BLD"
 
-if ! is_pixel11 "$DEV"; then
-  abort "! Unsupported device '$DEV'. V3 currently supports Pixel 11 series (cubs, grizzly, kodiak, yogi)."
-fi
-
-# Cleanly wipe any legacy v2/vNext data dir and start fresh mini11 setup.
-# Preserve the legacy cached stock common JSON (if present) so KernelSU/APatch
+# Cleanly wipe any legacy v2/vNext data dir and start fresh V3 setup.
+# Preserve a legacy cached stock common JSON (if present) so KernelSU/APatch
 # dirty-flashes with an active old overlay can still validate clean stock.
 if [ -d "$DATA_DIR" ] && [ "$(cfg_get V3_CONFIG_VERSION)" != 3 ]; then
   msg "- Legacy setup detected; clearing old config and state..."
@@ -39,7 +37,7 @@ if [ -d "$DATA_DIR" ] && [ "$(cfg_get V3_CONFIG_VERSION)" != 3 ]; then
     cp -fp "$_legacy_stock" "$_rescued" 2>/dev/null || _rescued=""
   fi
   rm -rf "$DATA_DIR" 2>/dev/null || true
-  if [ -n "$_rescued" ] && [ -s "$_rescued" ]; then
+  if [ -n "$_rescued" ] && [ -s "$_rescued" ] && command -v recovery_cache_path >/dev/null 2>&1; then
     _new_cache="$(recovery_cache_path)"
     mkdir -p "${_new_cache%/*}" 2>/dev/null || true
     mv "$_rescued" "$_new_cache" 2>/dev/null || true
@@ -57,56 +55,13 @@ fi
 
 if [ "$configure_fresh" = 1 ]; then
   cfg_set V3_CONFIG_VERSION 3
-  ui_menu "1/3 HotHysteresis (faster cooldown)" 1 \
-    "OFF (Stock)" \
-    "ON (1.0 C hysteresis)"
-  cfg_set RECOVERY_HYSTERESIS "$UI_INDEX"
-
-  ui_menu "2/3 MaxReleaseStep (faster step-down)" 1 \
-    "OFF (Stock)" \
-    "ON (2-step release)"
-  cfg_set RECOVERY_MAX_RELEASE_STEP "$UI_INDEX"
-
-  ui_menu "3/3 ZRAM 100% (CPU lz4)" 1 \
-    "OFF (Stock)" \
-    "ON (100% RAM ZRAM)"
-  cfg_set ENABLE_ZRAM_100P "$UI_INDEX"
-
-  if [ "$UI_INDEX" = 1 ]; then
-    ui_menu "ZRAM: vm.page-cluster=0" 1 \
-      "OFF (Stock)" \
-      "ON (0 - lower 4KB latency)"
-    cfg_set ZRAM_PAGE_CLUSTER_ZERO "$UI_INDEX"
-
-    ui_menu "ZRAM: LMKD swap_free_low=1%" 0 \
-      "OFF (Stock)" \
-      "ON (1% experimental reload)"
-    cfg_set LMKD_SWAP_LOW_1PCT "$UI_INDEX"
-  else
-    cfg_set ZRAM_PAGE_CLUSTER_ZERO 0
-    cfg_set LMKD_SWAP_LOW_1PCT 0
-  fi
+  cfg_set DEVICE_FAMILY "$FAMILY_NAME"
+  family_install_menu
 fi
 
-msg ""
-msg "- Applying Pixel 11 Recovery overlay..."
-if recovery_apply; then
-  msg "- Recovery: $(recovery_mode) (OK)"
-else
-  msg "! Recovery validation failed; left Stock (fail-closed)"
-fi
-
-msg "- Reconciling ZRAM fstab..."
-if zram_reconcile_fstab; then
-  msg "- ZRAM 100%: $([ "$(cfg_get ENABLE_ZRAM_100P)" = 1 ] && printf ON || printf OFF) (OK)"
-else
-  msg "! ZRAM fstab failed; leaving ZRAM Stock"
-  cfg_set ENABLE_ZRAM_100P 0
-fi
-
+family_install_apply
 update_badges
 
 ui_header "Installation complete" "Reboot to apply overlays"
-recovery_status
-memory_status
+family_status
 ui_rule

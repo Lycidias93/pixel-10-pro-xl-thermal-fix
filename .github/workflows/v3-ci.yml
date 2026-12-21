@@ -27,7 +27,7 @@ jobs:
 
           cp -r META-INF tools "$STAGE/"
           cp module.prop customize.sh post-fs-data.sh service.sh action.sh uninstall.sh sepolicy.rule "$STAGE/"
-          chmod 0755 "$STAGE"/customize.sh "$STAGE"/post-fs-data.sh "$STAGE"/service.sh "$STAGE"/action.sh "$STAGE"/uninstall.sh "$STAGE"/tools/*.sh "$STAGE"/tools/resetprop-rs
+          chmod 0755 "$STAGE"/customize.sh "$STAGE"/post-fs-data.sh "$STAGE"/service.sh "$STAGE"/action.sh "$STAGE"/uninstall.sh "$STAGE"/tools/*.sh "$STAGE"/tools/families/*.sh "$STAGE"/tools/resetprop-rs
           chmod 0644 "$STAGE"/module.prop "$STAGE"/sepolicy.rule "$STAGE"/tools/fstab.zram.100p
 
           (cd "$STAGE" && zip -r9 "../${ZIP_NAME}" .)
