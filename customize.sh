@@ -12,7 +12,7 @@ chmod 0755 "$MODPATH/tools/common.sh" "$MODPATH/tools/recovery.sh" "$MODPATH/too
 . "$MODPATH/tools/recovery.sh"
 . "$MODPATH/tools/memory.sh"
 
-ui_header "Pixel 11 Mini (Recovery & Memory)" "Volume-button installer"
+ui_header "Pixel Control V3 (Pixel 11)" "Volume-button installer"
 
 DEV="$(device_codename)"
 AND="$(device_android)"
@@ -22,13 +22,13 @@ msg "- Android: $AND"
 msg "- Build:   $BLD"
 
 if ! is_pixel11 "$DEV"; then
-  abort "! Unsupported device '$DEV'. mini11 supports Pixel 11 series only (cubs, grizzly, kodiak, yogi)."
+  abort "! Unsupported device '$DEV'. V3 currently supports Pixel 11 series (cubs, grizzly, kodiak, yogi)."
 fi
 
 # Cleanly wipe any legacy v2/vNext data dir and start fresh mini11 setup.
 # Preserve the legacy cached stock common JSON (if present) so KernelSU/APatch
 # dirty-flashes with an active old overlay can still validate clean stock.
-if [ -d "$DATA_DIR" ] && [ "$(cfg_get MINI11_CONFIG_VERSION)" != 1 ]; then
+if [ -d "$DATA_DIR" ] && [ "$(cfg_get V3_CONFIG_VERSION)" != 3 ]; then
   msg "- Legacy setup detected; clearing old config and state..."
   _bld_slug="$(printf '%s' "$BLD" | tr -c 'A-Za-z0-9._-' '_')"
   _legacy_stock="$DATA_DIR/originals/$DEV/$_bld_slug/vendor/etc/thermal_info_config_common.json"
@@ -46,17 +46,17 @@ if [ -d "$DATA_DIR" ] && [ "$(cfg_get MINI11_CONFIG_VERSION)" != 1 ]; then
     recovery_sha "$_new_cache" > "${_new_cache}.sha256" 2>/dev/null || true
     chmod 0600 "$_new_cache" "${_new_cache}.sha256" 2>/dev/null || true
   fi
-  msg "- Starting fresh mini11 setup"
+  msg "- Starting fresh V3 setup"
 fi
 
 configure_fresh=1
-if [ -s "$CONFIG_FILE" ] && [ "$(cfg_get MINI11_CONFIG_VERSION)" = 1 ]; then
-  ui_menu "Existing mini11 settings found" 0 "Keep saved settings" "Configure fresh"
+if [ -s "$CONFIG_FILE" ] && [ "$(cfg_get V3_CONFIG_VERSION)" = 3 ]; then
+  ui_menu "Existing V3 settings found" 0 "Keep saved settings" "Configure fresh"
   [ "$UI_INDEX" = 0 ] && configure_fresh=0
 fi
 
 if [ "$configure_fresh" = 1 ]; then
-  cfg_set MINI11_CONFIG_VERSION 1
+  cfg_set V3_CONFIG_VERSION 3
   ui_menu "1/3 HotHysteresis (faster cooldown)" 1 \
     "OFF (Stock)" \
     "ON (1.0 C hysteresis)"

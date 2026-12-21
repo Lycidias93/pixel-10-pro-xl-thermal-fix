@@ -1,12 +1,12 @@
 #!/system/bin/sh
-# Shared helpers, volume-key UI, config, Bootguard, and badge updater for mini11.
+# Shared helpers, volume-key UI, config, Bootguard, and badge updater for V3.
 
 MODULE_ID="${MODULE_ID:-pixel-10-pro-xl-thermal-fix}"
 MODDIR="${MODDIR:-/data/adb/modules/$MODULE_ID}"
 DATA_DIR="${MINI11_DATA_DIR:-/data/adb/$MODULE_ID}"
 CONFIG_FILE="${MINI11_CONFIG_FILE:-$DATA_DIR/config.env}"
 GUARD_DIR="${MINI11_GUARD_DIR:-$MODDIR/guard}"
-LOG_FILE="$GUARD_DIR/mini11.log"
+LOG_FILE="$GUARD_DIR/v3.log"
 
 UI_TIMEOUT="${UI_TIMEOUT:-30}"
 UI_DEBOUNCE="${UI_DEBOUNCE:-0.45}"

@@ -8,7 +8,7 @@ export MODULE_ID MODDIR
 . "$MODDIR/tools/memory.sh"
 
 show_overview() {
-  ui_header "Pixel 11 Mini - Live Status" "Device: $(device_codename) | Build: $(device_build)"
+  ui_header "Pixel Control V3 - Live Status" "Device: $(device_codename) | Build: $(device_build)"
   recovery_status
   memory_status
   ui_rule
@@ -82,7 +82,7 @@ menu_memory() {
 show_overview
 
 while :; do
-  ui_menu "Pixel 11 Mini - Action Menu" 0 \
+  ui_menu "Pixel Control V3 - Action Menu" 0 \
     "Recovery (HotHysteresis / MaxReleaseStep)" \
     "Memory (ZRAM 100% / page-cluster / LMKD)" \
     "Refresh Status" \

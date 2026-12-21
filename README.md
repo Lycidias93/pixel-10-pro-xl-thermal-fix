@@ -1,8 +1,8 @@
-# Pixel 11 Mini (Recovery & Memory)
+# Pixel Thermal & Memory Control V3
 
-Lean, volume-button-driven root module exclusively for the **Google Pixel 11 series** (Tensor G6: `cubs`, `grizzly`, `kodiak`, `yogi`).
+Lean, volume-button-driven V3 architecture — starting with the **Google Pixel 11 series** (Tensor G6: `cubs`, `grizzly`, `kodiak`, `yogi`), with additional Pixel families planned to be added back cleanly one by one.
 
-No WebUI, no legacy Pixel 9/10 thermal polling or outdoor threshold mods, no Emerald Hill code — just the tweaks that actually apply to Tensor G6, consolidated into three clean function-based shell libraries.
+No WebUI, no bloated multi-script wrappers — just clean, consolidated function-based shell libraries.
 
 ## Features
 

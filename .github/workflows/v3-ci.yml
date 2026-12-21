@@ -1,10 +1,10 @@
-name: mini11 CI & Package
+name: V3 CI & Package
 
 on:
   push:
-    branches: [mini11]
+    branches: [v3]
   pull_request:
-    branches: [mini11]
+    branches: [v3]
   workflow_dispatch:
 
 jobs:
@@ -13,13 +13,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Run mini11 verification suite
-        run: sh tests/test-mini11.sh
+      - name: Run V3 verification suite
+        run: sh tests/test-v3.sh
 
       - name: Build flashable module ZIP
         run: |
           VERSION="$(sed -n 's/^version=//p' module.prop | head -n 1)"
-          ZIP_NAME="pixel-11-mini-${VERSION}.zip"
+          ZIP_NAME="pixel-thermal-memory-control-${VERSION}.zip"
           STAGE="dist/stage"
           rm -rf dist
           mkdir -p "$STAGE"
@@ -37,7 +37,7 @@ jobs:
       - name: Upload flashable ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pixel-11-mini-zip
+          name: pixel-control-v3-zip
           path: |
             dist/*.zip
             dist/*.sha256
