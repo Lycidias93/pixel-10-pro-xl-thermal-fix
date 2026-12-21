@@ -17,6 +17,7 @@ jobs:
         run: sh tests/test-v3.sh
 
       - name: Build flashable module ZIP
+        id: pkg
         run: |
           VERSION="$(sed -n 's/^version=//p' module.prop | head -n 1)"
           ZIP_NAME="pixel-thermal-memory-control-${VERSION}.zip"
@@ -34,11 +35,19 @@ jobs:
           rm -rf "$STAGE"
           ls -lh dist/
 
-      - name: Upload flashable ZIP artifact
-        uses: actions/upload-artifact@v4
+          printf 'zip_path=dist/%s\n' "${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          printf 'sha_path=dist/%s.sha256\n' "${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload flashable ZIP directly (no outer zip)
+        uses: actions/upload-artifact@v7
         with:
-          name: pixel-control-v3-zip
-          path: |
-            dist/*.zip
-            dist/*.sha256
+          path: ${{ steps.pkg.outputs.zip_path }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload SHA-256 checksum directly
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.pkg.outputs.sha_path }}
+          archive: false
           if-no-files-found: error
