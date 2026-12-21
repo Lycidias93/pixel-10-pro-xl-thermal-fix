@@ -1,15 +1,44 @@
-name: mini11 CI
+name: mini11 CI & Package
 
 on:
   push:
     branches: [mini11]
   pull_request:
     branches: [mini11]
+  workflow_dispatch:
 
 jobs:
-  verify:
+  verify-and-package:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Run mini11 verification suite
         run: sh tests/test-mini11.sh
+
+      - name: Build flashable module ZIP
+        run: |
+          VERSION="$(sed -n 's/^version=//p' module.prop | head -n 1)"
+          ZIP_NAME="pixel-11-mini-${VERSION}.zip"
+          STAGE="dist/stage"
+          rm -rf dist
+          mkdir -p "$STAGE"
+
+          cp -r META-INF tools "$STAGE/"
+          cp module.prop customize.sh post-fs-data.sh service.sh action.sh uninstall.sh sepolicy.rule "$STAGE/"
+          chmod 0755 "$STAGE"/customize.sh "$STAGE"/post-fs-data.sh "$STAGE"/service.sh "$STAGE"/action.sh "$STAGE"/uninstall.sh "$STAGE"/tools/*.sh "$STAGE"/tools/resetprop-rs
+          chmod 0644 "$STAGE"/module.prop "$STAGE"/sepolicy.rule "$STAGE"/tools/fstab.zram.100p
+
+          (cd "$STAGE" && zip -r9 "../${ZIP_NAME}" .)
+          (cd dist && sha256sum "${ZIP_NAME}" > "${ZIP_NAME}.sha256")
+          rm -rf "$STAGE"
+          ls -lh dist/
+
+      - name: Upload flashable ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixel-11-mini-zip
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
