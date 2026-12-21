@@ -25,13 +25,38 @@ if ! is_pixel11 "$DEV"; then
   abort "! Unsupported device '$DEV'. mini11 supports Pixel 11 series only (cubs, grizzly, kodiak, yogi)."
 fi
 
+# Cleanly wipe any legacy v2/vNext data dir and start fresh mini11 setup.
+# Preserve the legacy cached stock common JSON (if present) so KernelSU/APatch
+# dirty-flashes with an active old overlay can still validate clean stock.
+if [ -d "$DATA_DIR" ] && [ "$(cfg_get MINI11_CONFIG_VERSION)" != 1 ]; then
+  msg "- Legacy setup detected; clearing old config and state..."
+  _bld_slug="$(printf '%s' "$BLD" | tr -c 'A-Za-z0-9._-' '_')"
+  _legacy_stock="$DATA_DIR/originals/$DEV/$_bld_slug/vendor/etc/thermal_info_config_common.json"
+  _rescued=""
+  if [ -s "$_legacy_stock" ]; then
+    _rescued="$MODPATH/guard/.rescued_stock_common.json"
+    mkdir -p "$MODPATH/guard" 2>/dev/null || true
+    cp -fp "$_legacy_stock" "$_rescued" 2>/dev/null || _rescued=""
+  fi
+  rm -rf "$DATA_DIR" 2>/dev/null || true
+  if [ -n "$_rescued" ] && [ -s "$_rescued" ]; then
+    _new_cache="$(recovery_cache_path)"
+    mkdir -p "${_new_cache%/*}" 2>/dev/null || true
+    mv "$_rescued" "$_new_cache" 2>/dev/null || true
+    recovery_sha "$_new_cache" > "${_new_cache}.sha256" 2>/dev/null || true
+    chmod 0600 "$_new_cache" "${_new_cache}.sha256" 2>/dev/null || true
+  fi
+  msg "- Starting fresh mini11 setup"
+fi
+
 configure_fresh=1
-if [ -s "$CONFIG_FILE" ]; then
-  ui_menu "Existing settings found" 0 "Keep saved settings" "Configure fresh"
+if [ -s "$CONFIG_FILE" ] && [ "$(cfg_get MINI11_CONFIG_VERSION)" = 1 ]; then
+  ui_menu "Existing mini11 settings found" 0 "Keep saved settings" "Configure fresh"
   [ "$UI_INDEX" = 0 ] && configure_fresh=0
 fi
 
 if [ "$configure_fresh" = 1 ]; then
+  cfg_set MINI11_CONFIG_VERSION 1
   ui_menu "1/3 HotHysteresis (faster cooldown)" 1 \
     "OFF (Stock)" \
     "ON (1.0 C hysteresis)"

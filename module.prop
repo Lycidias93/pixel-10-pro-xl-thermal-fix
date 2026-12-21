@@ -1,6 +1,6 @@
 id=pixel-10-pro-xl-thermal-fix
 name=Pixel 11 Mini (Recovery & Memory)
 version=1.0.0-mini11
-versionCode=110000
+versionCode=1100000
 author=Lycidias93, marx161, Codecity001
 description=Lean Pixel 11 (Tensor G6) module: HotHysteresis & MaxReleaseStep recovery toggles, ZRAM 100% (lz4), vm.page-cluster=0, and LMKD 1% via volume-button menus.
