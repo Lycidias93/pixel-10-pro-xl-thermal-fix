@@ -1,0 +1,200 @@
+#!/bin/sh
+# Self-contained verification suite for the mini11 branch.
+set -eu
+
+REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+PASS=0
+FAIL=0
+
+ok() { PASS=$((PASS + 1)); printf 'PASS: %s\n' "$*"; }
+ng() { FAIL=$((FAIL + 1)); printf 'FAIL: %s\n' "$*" >&2; }
+
+# 1. POSIX shell syntax check on all scripts.
+for f in \
+  "$REPO_ROOT/customize.sh" \
+  "$REPO_ROOT/post-fs-data.sh" \
+  "$REPO_ROOT/service.sh" \
+  "$REPO_ROOT/action.sh" \
+  "$REPO_ROOT/uninstall.sh" \
+  "$REPO_ROOT/tools/common.sh" \
+  "$REPO_ROOT/tools/recovery.sh" \
+  "$REPO_ROOT/tools/memory.sh"; do
+  if sh -n "$f"; then
+    ok "syntax $(basename "$f")"
+  else
+    ng "syntax $(basename "$f")"
+  fi
+done
+
+# Create isolated sandbox.
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+MODDIR="$TMP/mod"
+DATA_DIR="$TMP/data"
+STOCK_ETC="$TMP/stock_vendor_etc"
+mkdir -p "$MODDIR/tools" "$DATA_DIR" "$STOCK_ETC"
+cp "$REPO_ROOT/module.prop" "$MODDIR/"
+cp "$REPO_ROOT/tools/common.sh" "$REPO_ROOT/tools/recovery.sh" "$REPO_ROOT/tools/memory.sh" "$REPO_ROOT/tools/fstab.zram.100p" "$MODDIR/tools/"
+
+# Build a realistic mock Tensor G6 thermal_info_config_common.json with exact expected counts
+# (7 HotHysteresis arrays, 32 MaxReleaseStep bindings).
+cat > "$STOCK_ETC/thermal_info_config_common.json" <<'EOF'
+{
+  "Sensors": [
+    { "Name": "VIRTUAL-SKIN", "HotHysteresis": [0, 1.9, 1.9, 1.9, 1.4, 1.9, 1.9] },
+    { "Name": "VIRTUAL-SKIN-HINT", "HotHysteresis": [0, 1.9, 1.9, 1.9, 1.4, 1.9, 1.9] },
+    {
+      "Name": "VIRTUAL-SKIN-CPU-LIGHT-ODPM",
+      "HotHysteresis": [0, 0, 1.9, 0, 0, 0, 0],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-CPU-MID",
+      "HotHysteresis": [0, 0, 1.9, 0, 0, 0, 0],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-CPU-ODPM",
+      "HotHysteresis": [0, 0, 1.9, 0, 0, 0, 0],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-CPU-HIGH",
+      "HotHysteresis": [0, 0, 1.9, 0, 0, 0, 0],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-SOC",
+      "HotHysteresis": [0, 0, 1.9, 1.9, 1.9, 1.4, 1.9],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    }
+  ]
+}
+EOF
+
+export MODULE_ID="pixel-10-pro-xl-thermal-fix"
+export MODDIR="$MODDIR"
+export MINI11_DATA_DIR="$DATA_DIR"
+export MINI11_CONFIG_FILE="$DATA_DIR/config.env"
+export MINI11_GUARD_DIR="$MODDIR/guard"
+export MINI11_STOCK_VENDOR_ETC="$STOCK_ETC"
+export MINI11_DEVICE="grizzly"
+export MINI11_ANDROID="17"
+export MINI11_BUILD_ID="CD1A.260714.001.A9"
+export MINI11_INCREMENTAL="123456"
+export MINI11_FINGERPRINT="google/grizzly/grizzly:17/CD1A/123456:user/release-keys"
+
+. "$MODDIR/tools/common.sh"
+. "$MODDIR/tools/recovery.sh"
+. "$MODDIR/tools/memory.sh"
+
+# 2. Test device guard.
+if is_pixel11 grizzly && is_pixel11 cubs && is_pixel11 kodiak && is_pixel11 yogi && ! is_pixel11 mustang; then
+  ok "device check admits Pixel 11 only"
+else
+  ng "device check failed"
+fi
+
+# 3. Test stock-no-overlay.
+cfg_set RECOVERY_HYSTERESIS 0
+cfg_set RECOVERY_MAX_RELEASE_STEP 0
+if recovery_apply && [ ! -e "$MODDIR/system/vendor/etc/thermal_info_config_common.json" ]; then
+  ok "recovery stock-no-overlay removes overlay"
+else
+  ng "recovery stock-no-overlay failed"
+fi
+
+# 4. Test HotHysteresis-only, MaxReleaseStep-only, and Combined modes.
+cfg_set RECOVERY_HYSTERESIS 1
+cfg_set RECOVERY_MAX_RELEASE_STEP 0
+if recovery_apply && [ -s "$MODDIR/system/vendor/etc/thermal_info_config_common.json" ] &&
+   grep -q '1.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json" &&
+   ! grep -q '"MaxReleaseStep": 2' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
+  ok "recovery hysteresis-only patches 15 slots only"
+else
+  ng "recovery hysteresis-only failed"
+fi
+
+cfg_set RECOVERY_HYSTERESIS 0
+cfg_set RECOVERY_MAX_RELEASE_STEP 1
+if recovery_apply && grep -q '"MaxReleaseStep": 2' "$MODDIR/system/vendor/etc/thermal_info_config_common.json" &&
+   ! grep -q '1.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
+  ok "recovery max-release-step-only patches 32 bindings only"
+else
+  ng "recovery max-release-step-only failed"
+fi
+
+cfg_set RECOVERY_HYSTERESIS 1
+cfg_set RECOVERY_MAX_RELEASE_STEP 1
+if recovery_apply && grep -q '1.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json" &&
+   grep -q '"MaxReleaseStep": 2' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
+  ok "recovery combined patches both"
+else
+  ng "recovery combined failed"
+fi
+
+# 5. Test fail-closed OTA change with incompatible stock file.
+export MINI11_BUILD_ID="CD2A.261101.001"
+printf '{"Sensors":[]}\n' > "$STOCK_ETC/thermal_info_config_common.json"
+if ! recovery_ota_check && [ ! -e "$MODDIR/system/vendor/etc/thermal_info_config_common.json" ] &&
+   [ "$(cfg_get RECOVERY_DISABLED)" = 1 ]; then
+  ok "recovery OTA fail-closed removes stale overlay"
+else
+  ng "recovery OTA fail-closed failed"
+fi
+
+# 6. Test ZRAM fstab reconcile & page-cluster apply/restore.
+cfg_set ENABLE_ZRAM_100P 1
+if zram_reconcile_fstab && [ -s "$MODDIR/system/vendor/etc/fstab.zram.100p" ]; then
+  ok "zram fstab installed"
+else
+  ng "zram fstab install failed"
+fi
+
+SWAPS_FILE="$TMP/swaps"
+PAGE_CLUSTER_PATH="$TMP/page-cluster"
+printf 'Filename\tType\tSize\tUsed\tPriority\n/dev/block/zram0\tpartition\t16000000\t0\t-2\n' > "$SWAPS_FILE"
+printf '3\n' > "$PAGE_CLUSTER_PATH"
+if page_cluster_apply && [ "$(cat "$PAGE_CLUSTER_PATH")" = 0 ] &&
+   page_cluster_restore && [ "$(cat "$PAGE_CLUSTER_PATH")" = 3 ]; then
+  ok "page-cluster apply and restore"
+else
+  ng "page-cluster apply/restore failed"
+fi
+
+cfg_set ENABLE_ZRAM_100P 0
+if zram_reconcile_fstab && [ ! -e "$MODDIR/system/vendor/etc/fstab.zram.100p" ]; then
+  ok "zram fstab removed when disabled"
+else
+  ng "zram fstab removal failed"
+fi
+
+# 7. Test 3-strike Bootguard.
+bootguard_arm
+bootguard_evaluate && bootguard_arm
+bootguard_evaluate && bootguard_arm
+if ! bootguard_evaluate && [ -e "$MODDIR/disable" ]; then
+  ok "bootguard 3-strike auto-disable"
+else
+  ng "bootguard 3-strike failed"
+fi
+
+printf '\nResults: %d passed, %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

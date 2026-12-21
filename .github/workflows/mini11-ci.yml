@@ -1,0 +1,15 @@
+name: mini11 CI
+
+on:
+  push:
+    branches: [mini11]
+  pull_request:
+    branches: [mini11]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run mini11 verification suite
+        run: sh tests/test-mini11.sh
