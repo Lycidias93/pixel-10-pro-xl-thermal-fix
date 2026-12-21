@@ -9,12 +9,12 @@ family_label() {
 }
 
 family_install_menu() {
-  ui_menu "1/3 HotHysteresis (faster cooldown)" 1 \
+  ui_menu "1/3 HotHysteresis (faster cooldown)" 0 \
     "OFF (Stock)" \
     "ON (1.0 C hysteresis)"
   cfg_set RECOVERY_HYSTERESIS "$UI_INDEX"
 
-  ui_menu "2/3 MaxReleaseStep (faster step-down)" 1 \
+  ui_menu "2/3 MaxReleaseStep (faster step-down)" 0 \
     "OFF (Stock)" \
     "ON (2-step release)"
   cfg_set RECOVERY_MAX_RELEASE_STEP "$UI_INDEX"
@@ -25,7 +25,7 @@ family_install_menu() {
   cfg_set ENABLE_ZRAM_100P "$UI_INDEX"
 
   if [ "$UI_INDEX" = 1 ]; then
-    ui_menu "ZRAM: vm.page-cluster=0" 1 \
+    ui_menu "ZRAM: vm.page-cluster=0" 0 \
       "OFF (Stock)" \
       "ON (0 - lower 4KB latency)"
     cfg_set ZRAM_PAGE_CLUSTER_ZERO "$UI_INDEX"
@@ -104,8 +104,6 @@ family_badge_description() {
   fi
 
   _z="$(cfg_get ENABLE_ZRAM_100P)"; [ -n "$_z" ] || _z=0
-  _pc="$(cfg_get ZRAM_PAGE_CLUSTER_ZERO)"; [ -n "$_pc" ] || _pc=0
-  _lmk="$(cfg_get LMKD_SWAP_LOW_1PCT)"; [ -n "$_lmk" ] || _lmk=0
 
   if [ "$_z" = 1 ]; then
     if grep -Eq '(^|[[:space:]])(/dev/block/zram|/dev/zram|zram)[0-9]+[[:space:]]' /proc/swaps 2>/dev/null &&
@@ -118,27 +116,7 @@ family_badge_description() {
     _z_txt="$_w ZRAM Off"
   fi
 
-  if [ "$_z" = 1 ] && [ "$_pc" = 1 ]; then
-    if [ "$(tr -d '\r\n' < /proc/sys/vm/page-cluster 2>/dev/null || true)" = 0 ]; then
-      _pc_txt="$_g PC 0"
-    else
-      _pc_txt="$_y PC 0"
-    fi
-  else
-    _pc_txt="$_w PC Stock"
-  fi
-
-  if [ "$_z" = 1 ] && [ "$_lmk" = 1 ]; then
-    if [ "$(getprop ro.lmk.swap_free_low_percentage 2>/dev/null || true)" = 1 ]; then
-      _lmk_txt="$_g LMKD 1%"
-    else
-      _lmk_txt="$_y LMKD 1%"
-    fi
-  else
-    _lmk_txt="$_w LMKD Stock"
-  fi
-
-  printf '%s\n' "$_r_txt · $_z_txt · $_pc_txt · $_lmk_txt"
+  printf '%s\n' "$_r_txt · $_z_txt"
 }
 
 pixel11_menu_recovery() {
