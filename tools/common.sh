@@ -225,15 +225,15 @@ update_badges() {
   _rdis="$(cfg_get RECOVERY_DISABLED)"; [ -n "$_rdis" ] || _rdis=0
 
   if [ "$_rdis" = 1 ]; then
-    _r_txt="$_r Disabled"
+    _r_txt="$_r Rec Off"
   elif [ "$_hys" = 1 ] && [ "$_mrs" = 1 ]; then
-    _r_txt="$_g Combined"
+    _r_txt="$_g Hys+MRS"
   elif [ "$_hys" = 1 ]; then
-    _r_txt="$_g HotHysteresis"
+    _r_txt="$_g HotHys"
   elif [ "$_mrs" = 1 ]; then
-    _r_txt="$_g MaxReleaseStep"
+    _r_txt="$_g MaxRel"
   else
-    _r_txt="$_w Stock"
+    _r_txt="$_w Rec Stock"
   fi
 
   _z="$(cfg_get ENABLE_ZRAM_100P)"; [ -n "$_z" ] || _z=0
@@ -243,35 +243,35 @@ update_badges() {
   if [ "$_z" = 1 ]; then
     if grep -Eq '(^|[[:space:]])(/dev/block/zram|/dev/zram|zram)[0-9]+[[:space:]]' /proc/swaps 2>/dev/null &&
        [ "$(cat /sys/block/zram0/disksize 2>/dev/null || printf 0)" -gt 0 ] 2>/dev/null; then
-      _z_txt="$_g 100%"
+      _z_txt="$_g ZRAM 100%"
     else
-      _z_txt="$_y 100% pending"
+      _z_txt="$_y ZRAM 100%"
     fi
   else
-    _z_txt="$_w Off"
+    _z_txt="$_w ZRAM Off"
   fi
 
   if [ "$_z" = 1 ] && [ "$_pc" = 1 ]; then
     if [ "$(tr -d '\r\n' < /proc/sys/vm/page-cluster 2>/dev/null || true)" = 0 ]; then
-      _pc_txt="$_g 0"
+      _pc_txt="$_g PC 0"
     else
-      _pc_txt="$_y 0 pending"
+      _pc_txt="$_y PC 0"
     fi
   else
-    _pc_txt="$_w Stock"
+    _pc_txt="$_w PC Stock"
   fi
 
   if [ "$_z" = 1 ] && [ "$_lmk" = 1 ]; then
     if [ "$(getprop ro.lmk.swap_free_low_percentage 2>/dev/null || true)" = 1 ]; then
-      _lmk_txt="$_g 1%"
+      _lmk_txt="$_g LMKD 1%"
     else
-      _lmk_txt="$_y 1% pending"
+      _lmk_txt="$_y LMKD 1%"
     fi
   else
-    _lmk_txt="$_w Stock"
+    _lmk_txt="$_w LMKD Stock"
   fi
 
-  _desc="Recovery $_r_txt | ZRAM $_z_txt | PageCluster $_pc_txt | LMKD $_lmk_txt"
+  _desc="$_r_txt · $_z_txt · $_pc_txt · $_lmk_txt"
   _tmp="$MODDIR/module.prop.tmp.$$"
   awk -v d="description=$_desc" 'BEGIN{done=0} /^description=/{print d; done=1; next} {print} END{if(!done) print d}' \
     "$MODDIR/module.prop" > "$_tmp" 2>/dev/null && mv "$_tmp" "$MODDIR/module.prop" 2>/dev/null || rm -f "$_tmp" 2>/dev/null || true
