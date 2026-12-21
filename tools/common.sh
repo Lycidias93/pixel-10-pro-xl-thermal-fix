@@ -218,31 +218,60 @@ bootguard_pass() {
 
 update_badges() {
   [ -r "$MODDIR/module.prop" ] || return 0
+  _g='🟢'; _y='🟡'; _r='🔴'; _w='⚪'
+
   _hys="$(cfg_get RECOVERY_HYSTERESIS)"; [ -n "$_hys" ] || _hys=0
   _mrs="$(cfg_get RECOVERY_MAX_RELEASE_STEP)"; [ -n "$_mrs" ] || _mrs=0
   _rdis="$(cfg_get RECOVERY_DISABLED)"; [ -n "$_rdis" ] || _rdis=0
 
   if [ "$_rdis" = 1 ]; then
-    _r_txt="Disabled"
+    _r_txt="$_r Disabled"
   elif [ "$_hys" = 1 ] && [ "$_mrs" = 1 ]; then
-    _r_txt="Combined"
+    _r_txt="$_g Combined"
   elif [ "$_hys" = 1 ]; then
-    _r_txt="HotHysteresis"
+    _r_txt="$_g HotHysteresis"
   elif [ "$_mrs" = 1 ]; then
-    _r_txt="MaxReleaseStep"
+    _r_txt="$_g MaxReleaseStep"
   else
-    _r_txt="Stock"
+    _r_txt="$_w Stock"
   fi
 
   _z="$(cfg_get ENABLE_ZRAM_100P)"; [ -n "$_z" ] || _z=0
   _pc="$(cfg_get ZRAM_PAGE_CLUSTER_ZERO)"; [ -n "$_pc" ] || _pc=0
   _lmk="$(cfg_get LMKD_SWAP_LOW_1PCT)"; [ -n "$_lmk" ] || _lmk=0
 
-  [ "$_z" = 1 ] && _z_txt="100%" || _z_txt="Off"
-  [ "$_z" = 1 ] && [ "$_pc" = 1 ] && _pc_txt="0" || _pc_txt="Stock"
-  [ "$_z" = 1 ] && [ "$_lmk" = 1 ] && _lmk_txt="1%" || _lmk_txt="Stock"
+  if [ "$_z" = 1 ]; then
+    if grep -Eq '(^|[[:space:]])(/dev/block/zram|/dev/zram|zram)[0-9]+[[:space:]]' /proc/swaps 2>/dev/null &&
+       [ "$(cat /sys/block/zram0/disksize 2>/dev/null || printf 0)" -gt 0 ] 2>/dev/null; then
+      _z_txt="$_g 100%"
+    else
+      _z_txt="$_y 100% pending"
+    fi
+  else
+    _z_txt="$_w Off"
+  fi
 
-  _desc="Recovery: $_r_txt | ZRAM: $_z_txt | PageCluster: $_pc_txt | LMKD: $_lmk_txt"
+  if [ "$_z" = 1 ] && [ "$_pc" = 1 ]; then
+    if [ "$(tr -d '\r\n' < /proc/sys/vm/page-cluster 2>/dev/null || true)" = 0 ]; then
+      _pc_txt="$_g 0"
+    else
+      _pc_txt="$_y 0 pending"
+    fi
+  else
+    _pc_txt="$_w Stock"
+  fi
+
+  if [ "$_z" = 1 ] && [ "$_lmk" = 1 ]; then
+    if [ "$(getprop ro.lmk.swap_free_low_percentage 2>/dev/null || true)" = 1 ]; then
+      _lmk_txt="$_g 1%"
+    else
+      _lmk_txt="$_y 1% pending"
+    fi
+  else
+    _lmk_txt="$_w Stock"
+  fi
+
+  _desc="Recovery $_r_txt | ZRAM $_z_txt | PageCluster $_pc_txt | LMKD $_lmk_txt"
   _tmp="$MODDIR/module.prop.tmp.$$"
   awk -v d="description=$_desc" 'BEGIN{done=0} /^description=/{print d; done=1; next} {print} END{if(!done) print d}' \
     "$MODDIR/module.prop" > "$_tmp" 2>/dev/null && mv "$_tmp" "$MODDIR/module.prop" 2>/dev/null || rm -f "$_tmp" 2>/dev/null || true
