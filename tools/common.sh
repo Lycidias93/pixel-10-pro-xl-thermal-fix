@@ -225,15 +225,15 @@ update_badges() {
   _rdis="$(cfg_get RECOVERY_DISABLED)"; [ -n "$_rdis" ] || _rdis=0
 
   if [ "$_rdis" = 1 ]; then
-    _r_txt="$_r Rec Off"
+    _r_txt="$_r Recovery Off"
   elif [ "$_hys" = 1 ] && [ "$_mrs" = 1 ]; then
-    _r_txt="$_g Hys+MRS"
+    _r_txt="$_g Combined"
   elif [ "$_hys" = 1 ]; then
-    _r_txt="$_g HotHys"
+    _r_txt="$_g HotHysteresis"
   elif [ "$_mrs" = 1 ]; then
-    _r_txt="$_g MaxRel"
+    _r_txt="$_g MaxReleaseStep"
   else
-    _r_txt="$_w Rec Stock"
+    _r_txt="$_w Recovery Stock"
   fi
 
   _z="$(cfg_get ENABLE_ZRAM_100P)"; [ -n "$_z" ] || _z=0
