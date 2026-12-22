@@ -2,3 +2,7 @@
 # Python bytecode
 __pycache__/
 *.py[cod]
+
+# Local scratch & build output
+scratch/
+dist/
