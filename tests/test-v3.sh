@@ -229,6 +229,41 @@ else
   ng "zram fstab removal failed"
 fi
 
+# 6b. Test device-agnostic reboot-pending detection (thermal overlays vs live, ZRAM fstab vs live size).
+LIVE_ETC="$TMP/live_vendor_etc"
+mkdir -p "$LIVE_ETC" "$MODDIR/system/vendor/etc"
+LIVE_VENDOR_ETC="$LIVE_ETC"
+printf 'staged\n' > "$MODDIR/system/vendor/etc/thermal_info_config_common.json"
+printf 'old-live\n' > "$LIVE_ETC/thermal_info_config_common.json"
+if thermal_overlay_pending && reboot_pending; then
+  ok "thermal pending when staged overlay differs from live"
+else
+  ng "thermal pending not detected"
+fi
+cp "$MODDIR/system/vendor/etc/thermal_info_config_common.json" "$LIVE_ETC/thermal_info_config_common.json"
+if ! thermal_overlay_pending; then
+  ok "thermal not pending when overlay is live"
+else
+  ng "thermal falsely pending"
+fi
+rm -f "$MODDIR/system/vendor/etc/thermal_info_config_common.json"
+
+ZRAM_SYS="$TMP/zram0"
+MEMINFO_FILE="$TMP/meminfo"
+mkdir -p "$ZRAM_SYS"
+printf 'MemTotal:       16000000 kB\n' > "$MEMINFO_FILE"
+zram_case() {
+  cfg_set ENABLE_ZRAM_100P "$1"
+  printf '%s\n' "$2" > "$ZRAM_SYS/disksize"
+  if zram_reboot_pending; then printf pending; else printf live; fi
+}
+if [ "$(zram_case 1 16000000000)" = live ] && [ "$(zram_case 1 8000000000)" = pending ] &&
+   [ "$(zram_case 0 16000000000)" = pending ] && [ "$(zram_case 0 8000000000)" = live ]; then
+  ok "zram reboot-pending detection (enable/disable vs live size)"
+else
+  ng "zram reboot-pending detection failed"
+fi
+
 # 7. Test 3-strike Bootguard.
 bootguard_arm
 bootguard_evaluate && bootguard_arm

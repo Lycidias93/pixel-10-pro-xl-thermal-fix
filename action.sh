@@ -12,5 +12,6 @@ fi
 
 family_action_menu
 update_badges
+print_reboot_notice
 msg "- Done."
 exit 0

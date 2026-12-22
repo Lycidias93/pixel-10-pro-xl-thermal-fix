@@ -7,6 +7,7 @@ DATA_DIR="${MINI11_DATA_DIR:-/data/adb/$MODULE_ID}"
 CONFIG_FILE="${MINI11_CONFIG_FILE:-$DATA_DIR/config.env}"
 GUARD_DIR="${MINI11_GUARD_DIR:-$MODDIR/guard}"
 LOG_FILE="$GUARD_DIR/v3.log"
+LIVE_VENDOR_ETC="${MINI11_LIVE_VENDOR_ETC:-/vendor/etc}"
 
 UI_TIMEOUT="${UI_TIMEOUT:-30}"
 UI_DEBOUNCE="${UI_DEBOUNCE:-0.45}"
@@ -241,4 +242,60 @@ update_badges() {
   _tmp="$MODDIR/module.prop.tmp.$$"
   awk -v d="description=$_desc" 'BEGIN{done=0} /^description=/{print d; done=1; next} {print} END{if(!done) print d}' \
     "$MODDIR/module.prop" > "$_tmp" 2>/dev/null && mv "$_tmp" "$MODDIR/module.prop" 2>/dev/null || rm -f "$_tmp" 2>/dev/null || true
+}
+
+file_sha256() {
+  sha256sum "$1" 2>/dev/null | awk '{print $1}'
+}
+
+# Device-agnostic check: returns 0 if staged thermal overlay(s) differ from live /vendor/etc.
+thermal_overlay_pending() {
+  _ov_dir="$MODDIR/system/vendor/etc"
+  _found_staged=0
+  for _ov in "$_ov_dir"/thermal_info_config*.json; do
+    [ -s "$_ov" ] || continue
+    _found_staged=1
+    _name="${_ov##*/}"
+    _live="$LIVE_VENDOR_ETC/$_name"
+    [ -s "$_live" ] || return 0
+    [ "$(file_sha256 "$_ov")" != "$(file_sha256 "$_live")" ] && return 0
+  done
+
+  if [ "$_found_staged" = 0 ]; then
+    _dev="$(device_codename)"
+    _bld="$(device_build | tr -c 'A-Za-z0-9._-' '_')"
+    for _stock in "$DATA_DIR/originals/$_dev/$_bld"/thermal_info_config*.json; do
+      [ -s "$_stock" ] || continue
+      _name="${_stock##*/}"
+      _live="$LIVE_VENDOR_ETC/$_name"
+      [ -s "$_live" ] || continue
+      [ "$(file_sha256 "$_stock")" != "$(file_sha256 "$_live")" ] && return 0
+    done
+  fi
+  return 1
+}
+
+reboot_pending() {
+  thermal_overlay_pending && return 0
+  command -v zram_reboot_pending >/dev/null 2>&1 && zram_reboot_pending && return 0
+  return 1
+}
+
+print_reboot_status() {
+  if reboot_pending; then
+    msg "  Reboot:            REQUIRED (staged changes not live yet)"
+  else
+    msg "  Reboot:            not needed"
+  fi
+}
+
+print_reboot_notice() {
+  if reboot_pending; then
+    msg ""
+    ui_rule
+    msg "! REBOOT REQUIRED to apply changes"
+    thermal_overlay_pending && msg "  - Thermal / Recovery overlay staged"
+    command -v zram_reboot_pending >/dev/null 2>&1 && zram_reboot_pending && msg "  - ZRAM fstab changed"
+    ui_rule
+  fi
 }

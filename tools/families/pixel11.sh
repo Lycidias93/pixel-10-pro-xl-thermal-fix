@@ -68,6 +68,7 @@ family_install_apply() {
 family_status() {
   recovery_status
   memory_status
+  print_reboot_status
 }
 
 family_post_fs_data() {
@@ -91,48 +92,48 @@ family_service_verified() {
   memory_boot_verified || true
 }
 
+# Icons: green = live, yellow = staged (reboot pending), red = fail-closed, white = stock.
 family_badge_description() {
   _g='🟢'; _y='🟡'; _r='🔴'; _w='⚪'
 
   _hys="$(cfg_get RECOVERY_HYSTERESIS)"; [ -n "$_hys" ] || _hys=0
   _mrs="$(cfg_get RECOVERY_MAX_RELEASE_STEP)"; [ -n "$_mrs" ] || _mrs=0
   _rdis="$(cfg_get RECOVERY_DISABLED)"; [ -n "$_rdis" ] || _rdis=0
+  _delta="$(thermal_outdoor_delta)"
+
+  _on="$_g"; _off="$_w"
+  if thermal_overlay_pending; then
+    _on="$_y"; _off="$_y"
+  fi
 
   if [ "$_rdis" = 1 ]; then
     _r_txt="$_r Recovery Off"
   elif [ "$_hys" = 1 ] && [ "$_mrs" = 1 ]; then
-    _r_txt="$_g Combined"
+    _r_txt="$_on Combined"
   elif [ "$_hys" = 1 ]; then
-    _r_txt="$_g HotHysteresis"
+    _r_txt="$_on HotHysteresis"
   elif [ "$_mrs" = 1 ]; then
-    _r_txt="$_g MaxReleaseStep"
+    _r_txt="$_on MaxReleaseStep"
   else
-    _r_txt="$_w Recovery Stock"
+    _r_txt="$_off Recovery Stock"
   fi
 
-  _delta="$(thermal_outdoor_delta)"
   if [ "$_rdis" = 1 ]; then
     _t_txt="$_r Thermal Off"
   else
     case "$_delta" in
-      1) _t_txt="$_g +1°C" ;;
-      2) _t_txt="$_g +2°C" ;;
-      3) _t_txt="$_g +3°C" ;;
-      *) _t_txt="$_w Thermal Stock" ;;
+      1) _t_txt="$_on +1°C" ;;
+      2) _t_txt="$_on +2°C" ;;
+      3) _t_txt="$_on +3°C" ;;
+      *) _t_txt="$_off Thermal Stock" ;;
     esac
   fi
 
   _z="$(cfg_get ENABLE_ZRAM_100P)"; [ -n "$_z" ] || _z=0
-
   if [ "$_z" = 1 ]; then
-    if grep -Eq '(^|[[:space:]])(/dev/block/zram|/dev/zram|zram)[0-9]+[[:space:]]' /proc/swaps 2>/dev/null &&
-       [ "$(cat /sys/block/zram0/disksize 2>/dev/null || printf 0)" -gt 0 ] 2>/dev/null; then
-      _z_txt="$_g ZRAM 100%"
-    else
-      _z_txt="$_y ZRAM 100%"
-    fi
+    zram_reboot_pending && _z_txt="$_y ZRAM 100%" || _z_txt="$_g ZRAM 100%"
   else
-    _z_txt="$_w ZRAM Off"
+    zram_reboot_pending && _z_txt="$_y ZRAM Off" || _z_txt="$_w ZRAM Off"
   fi
 
   printf '%s\n' "$_r_txt · $_t_txt · $_z_txt"
@@ -154,10 +155,10 @@ pixel11_menu_recovery() {
 
   if recovery_apply; then
     msg "- Recovery updated to: $(recovery_mode)"
-    msg "- Reboot required for ThermalHAL to load overlay changes"
   else
     msg "! Recovery validation failed; kept Stock (fail-closed)"
   fi
+  thermal_overlay_pending && msg "- Reboot required for ThermalHAL to load the change"
 }
 
 pixel11_menu_memory() {
@@ -180,7 +181,8 @@ pixel11_menu_memory() {
       "ON (0 - lower latency)"
     cfg_set ZRAM_PAGE_CLUSTER_ZERO "$UI_INDEX"
     if [ "$UI_INDEX" = 1 ]; then
-      page_cluster_apply || msg "! page-cluster=0 deferred until ZRAM swap is active"
+      page_cluster_apply && msg "- page-cluster=0 applied live" ||
+        msg "! page-cluster=0 deferred until ZRAM swap is active"
     else
       page_cluster_restore || true
     fi
@@ -190,7 +192,7 @@ pixel11_menu_memory() {
       "ON (1% live reload)"
     cfg_set LMKD_SWAP_LOW_1PCT "$UI_INDEX"
     if [ "$UI_INDEX" = 1 ]; then
-      lmkd_apply || msg "! LMKD reload failed"
+      lmkd_apply && msg "- LMKD 1% applied live" || msg "! LMKD reload failed"
     else
       lmkd_restore || true
     fi
@@ -199,8 +201,8 @@ pixel11_menu_memory() {
     cfg_set LMKD_SWAP_LOW_1PCT 0
     page_cluster_restore || true
     lmkd_restore || true
-    msg "- ZRAM 100% disabled; reboot to restore stock ZRAM fstab"
   fi
+  zram_reboot_pending && msg "- Reboot required for the ZRAM size change"
 }
 
 pixel11_menu_thermal() {
@@ -214,10 +216,10 @@ pixel11_menu_thermal() {
 
   if recovery_apply; then
     msg "- Thermal updated to: $(thermal_outdoor_label)"
-    msg "- Reboot required for ThermalHAL to load overlay changes"
   else
     msg "! Thermal validation failed; kept Stock (fail-closed)"
   fi
+  thermal_overlay_pending && msg "- Reboot required for ThermalHAL to load the change"
 }
 
 family_action_menu() {

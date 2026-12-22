@@ -7,6 +7,7 @@ FSTAB_SRC="$MODDIR/tools/fstab.zram.100p"
 FSTAB_DST="$MODDIR/system/vendor/etc/fstab.zram.100p"
 ZRAM_SYS="${MINI11_ZRAM_SYS:-/sys/block/zram0}"
 SWAPS_FILE="${MINI11_SWAPS_FILE:-/proc/swaps}"
+MEMINFO_FILE="${MINI11_MEMINFO:-/proc/meminfo}"
 PAGE_CLUSTER_PATH="${MINI11_PAGE_CLUSTER_PATH:-/proc/sys/vm/page-cluster}"
 PAGE_CLUSTER_BASELINE_FILE="$GUARD_DIR/page-cluster.baseline"
 BIGMAX="2147483647"
@@ -42,6 +43,24 @@ zram_resolve_algo() {
 zram_is_active() {
   [ -r "$SWAPS_FILE" ] || return 1
   grep -Eq '(^|[[:space:]])(/dev/block/zram|/dev/zram|zram)[0-9]+[[:space:]]' "$SWAPS_FILE" 2>/dev/null
+}
+
+# Live zram0 is sized at ~100% of RAM (awk avoids 32-bit shell overflow).
+zram_full_live() {
+  zram_is_active || return 1
+  _disk="$(cat "$ZRAM_SYS/disksize" 2>/dev/null || printf 0)"
+  _mem_kb="$(awk '/^MemTotal:/{print $2}' "$MEMINFO_FILE" 2>/dev/null)"
+  [ -n "$_mem_kb" ] || return 1
+  awk -v d="$_disk" -v m="$_mem_kb" 'BEGIN { exit !(d + 0 >= m * 1024 * 0.9) }'
+}
+
+# ZRAM fstab choice differs from the live zram0 size (fstab is read only at boot).
+zram_reboot_pending() {
+  if [ "$(cfg_get ENABLE_ZRAM_100P)" = 1 ]; then
+    ! zram_full_live
+  else
+    zram_full_live
+  fi
 }
 
 # Reconciles system/vendor/etc/fstab.zram.100p with ENABLE_ZRAM_100P (safe for install & post-fs-data).
