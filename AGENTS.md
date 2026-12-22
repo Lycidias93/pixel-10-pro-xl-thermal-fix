@@ -45,3 +45,42 @@ No direct target-branch write, force-push/history rewrite, release/tag/publish, 
 
 Repository-specific architecture, style, test and safety instructions remain binding. They may not silently downgrade owner-authorized documentation, audit or repository maintenance to read-only.
 <!-- LYCIDIAS93_OWNER_REPO_MAINTENANCE_ADAPTER_V1_END -->
+
+# V3 Architecture & Anti-Bloat Guidelines (Binding)
+
+V3 exists to keep this module **lean, readable, and easy to maintain** after V2 grew to 240+ files and 17k+ lines. Every agent working on `v3` MUST follow these rules strictly.
+
+## 1. Hard Anti-Bloat Rules
+
+- **No WebUI:** Do NOT add WebUI servers, HTML/JS/CSS assets, `webroot/`, `webui.lock`, KsuWebUI bridges, localhost daemons, or notification systems (`ntfy`). Volume-button menus (`ui_menu` in `tools/common.sh`) are the sole interactive UI.
+- **No Script Proliferation:** Do NOT create separate scripts for every action (no `enable-*.sh`, `disable-*.sh`, `install-*.sh`, `reinit-*.sh`, `materialize-*.sh`, `status-*.sh`, or `*-menu.sh` sprawl). Group related operations as **functions inside one consolidated library**:
+  - `tools/common.sh` — device-agnostic helpers, family dispatcher, volume-key UI, 3-strike Bootguard, badge writer.
+  - `tools/recovery.sh` — thermal & recovery patching, sparse/no-overlay materialization, OTA check.
+  - `tools/memory.sh` — ZRAM 100%, `vm.page-cluster=0`, LMKD 1%.
+- **No Redundant Plumbing:** Do NOT add multi-file JSON/TSV validation manifests, debug-bundle ZIP collectors, `deprecated/` folders, `dev_tools/` sprawl, or extra CI workflows. Keep runtime state minimal (`config.env`, `guard/recovery-state.env`, `guard/pending_boot`, `guard/fail_count`, `guard/v3.log`), ONE CI workflow (`.github/workflows/v3-ci.yml`), and ONE test script (`tests/test-v3.sh`).
+- **No Extra Binaries or Non-Shell Runtimes:** `tools/resetprop-rs` is the only allowed binary. Do not add Python scripts or additional compiled binaries.
+
+## 2. Family-Dispatched Architecture
+
+- `tools/common.sh` MUST remain **100% device-agnostic**. Never hardcode family-specific menus, options, or badge text in `tools/common.sh`, `customize.sh`, `action.sh`, `post-fs-data.sh`, or `service.sh`.
+- `tools/common.sh` dispatches via `device_family()` and `load_family()` to `tools/families/<family>.sh` (currently `tools/families/pixel11.sh`).
+- Each Pixel family script MUST implement the standard family contract:
+  - `family_label`
+  - `family_install_menu` / `family_install_apply`
+  - `family_action_menu` / `family_status` / `family_badge_description`
+  - `family_post_fs_data` / `family_has_active_overlay`
+  - `family_service_early` / `family_service_verified`
+- **Adding a new Pixel family:** Add its codenames to `device_family()` in `tools/common.sh`, create `tools/families/<family>.sh`, and add regression tests in `tests/test-v3.sh`. Do not modify existing families' scripts or bloat root entrypoints.
+
+## 3. Runtime Safety, Defaults & Style
+
+- **POSIX `/system/bin/sh` + Toybox + LF:** Every `.sh` file must use LF line endings and pass `sh -n`. Avoid bashisms (`[[ ]]`, arrays, `source`, non-POSIX flags).
+- **Installer Defaults:** All options default to **Stock (`OFF`)** on fresh install **except ZRAM 100%** (default `ON`).
+- **Sparse / Stock-No-Overlay & Fail-Closed OTA:** Only materialize genuinely modified files (`0755` dirs, `0644` files). When thermal/recovery options are Stock, mount zero thermal files. On OTA or validation mismatch, fail closed to Stock without affecting ZRAM.
+- **Manager Badges (`module.prop`):** Keep badges concise and icon-first (`🟢`/`🟡`/`🔴`/`⚪` with `·` separators). Show only top-level feature badges (e.g., Recovery · Thermal · ZRAM) — do not add sub-option badges like PageCluster or LMKD.
+- **Bootguard:** Keep the lightweight 3-strike Bootguard in `tools/common.sh` (`bootguard_evaluate` / `bootguard_arm` / `bootguard_pass`).
+
+## 4. Required Verification
+
+- Run `sh tests/test-v3.sh` and confirm 0 failures before committing any change.
+- Packaging stays in `.github/workflows/v3-ci.yml` using `actions/upload-artifact@v7` with `archive: false` so `.zip` and `.sha256` download directly without outer re-zipping.
