@@ -1,7 +1,8 @@
 #!/system/bin/sh
-# Unified Pixel 11 (Tensor G6) Recovery controls:
+# Unified Pixel 11 (Tensor G6) Thermal & Recovery controls:
 #   - HotHysteresis (7 VIRTUAL-SKIN* sensors, 15 slots -> 1.0)
 #   - MaxReleaseStep (5 CPU/SOC sensors, 32 bindings -> 2)
+#   - Outdoor Thermal Profile (+1C / +2C / +3C on VIRTUAL-SKIN HotThreshold)
 # Uses sparse single-file overlay (thermal_info_config_common.json) or stock-no-overlay.
 
 RECOVERY_TARGET_FILE="thermal_info_config_common.json"
@@ -22,6 +23,23 @@ recovery_mode() {
   else
     printf '%s\n' stock
   fi
+}
+
+thermal_outdoor_delta() {
+  _d="$(cfg_get THERMAL_OUTDOOR_DELTA)"
+  case "$_d" in
+    1|2|3) printf '%s\n' "$_d" ;;
+    *) printf '%s\n' 0 ;;
+  esac
+}
+
+thermal_outdoor_label() {
+  case "${1:-$(thermal_outdoor_delta)}" in
+    1) printf '%s\n' "Outdoor Safe (+1°C)" ;;
+    2) printf '%s\n' "Outdoor Plus (+2°C)" ;;
+    3) printf '%s\n' "Outdoor Extended (+3°C)" ;;
+    *) printf '%s\n' "Stock" ;;
+  esac
 }
 
 recovery_remove_overlay() {
@@ -80,16 +98,22 @@ recovery_find_stock() {
 }
 
 # Strict AWK patcher for Tensor G6 thermal_info_config_common.json.
+# Supports Recovery (HotHysteresis / MaxReleaseStep) and Outdoor (+1/+2/+3 C on VIRTUAL-SKIN).
 # Fails closed (exit 40) if stock values or target counts do not match.
 recovery_patch_file() {
   _src="$1"
   _dst="$2"
   _mode="$3"
+  _delta="${4:-0}"
 
   [ -s "$_src" ] || return 2
-  case "$_mode" in hysteresis|max-release-step|combined) ;; *) return 3 ;; esac
+  case "$_mode" in stock|hysteresis|max-release-step|combined) ;; *) return 3 ;; esac
+  case "$_delta" in 0|1|2|3) ;; *) return 4 ;; esac
+  if [ "$_mode" = stock ] && [ "$_delta" = 0 ]; then
+    return 5
+  fi
 
-  LC_ALL=C awk -v recovery_mode="$_mode" '
+  LC_ALL=C awk -v recovery_mode="$_mode" -v outdoor_delta="$_delta" '
     function sensor_name(line, name) {
       if (!match(line, /"Name"[[:space:]]*:[[:space:]]*"[^"]+"/)) return ""
       name = substr(line, RSTART, RLENGTH)
@@ -159,6 +183,27 @@ recovery_patch_file() {
       }
       return out text
     }
+    function adjust_hot_numbers(text, out, tok, dot, dec, fmt, v) {
+      out = ""
+      while (match(text, /[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)/)) {
+        tok = substr(text, RSTART, RLENGTH)
+        v = tok + outdoor_delta
+        if (tok ~ /[.]/) {
+          dot = index(tok, ".")
+          dec = length(tok) - dot
+          fmt = "%." dec "f"
+          tok = sprintf(fmt, v)
+        } else if (v == int(v)) {
+          tok = sprintf("%d", v)
+        } else {
+          tok = sprintf("%.1f", v)
+        }
+        out = out substr(text, 1, RSTART - 1) tok
+        text = substr(text, RSTART + RLENGTH)
+        hot_changes++
+      }
+      return out text
+    }
     function patch_mrs_line(line, enabled, out, token, val) {
       out = ""
       while (match(line, /"MaxReleaseStep"[[:space:]]*:[[:space:]]*[+-]?([0-9]+([.][0-9]+)?|[.][0-9]+)/)) {
@@ -179,64 +224,102 @@ recovery_patch_file() {
       return out line
     }
     BEGIN {
-      current = ""; in_hys = 0; hys_idx = 0
-      hys_seen = 0; mrs_seen = 0; hys_changes = 0; mrs_changes = 0; bad = 0
+      current = ""; in_hys = 0; hys_idx = 0; in_hot = 0
+      hys_seen = 0; mrs_seen = 0; hys_changes = 0; mrs_changes = 0
+      hot_seen = 0; hot_changes = 0; bad = 0
     }
     {
       line = $0
       name = sensor_name(line)
       if (name != "") current = name
 
-      if (in_hys) {
-        closing = index(line, "]")
-        if (closing > 0) {
-          line = process_hys_text(substr(line, 1, closing - 1), hys_name) substr(line, closing)
-          if (hys_idx != 7) bad = 1
-          in_hys = 0; hys_idx = 0; hys_name = ""
-        } else {
-          line = process_hys_text(line, hys_name)
-        }
-      } else if (is_target(current) && line ~ /"HotHysteresis"[[:space:]]*:/) {
-        if (seen_hys[current]++) bad = 1
-        hys_seen++
-        hys_name = current
-        hys_idx = 0
-        field_pos = index(line, "\"HotHysteresis\"")
-        rel_open = index(substr(line, field_pos), "[")
-        open = rel_open > 0 ? field_pos + rel_open - 1 : 0
-        if (open < 1) {
-          bad = 1
-        } else {
-          rest = substr(line, open + 1)
-          closing = index(rest, "]")
+      if (recovery_mode != "stock") {
+        if (in_hys) {
+          closing = index(line, "]")
           if (closing > 0) {
-            line = substr(line, 1, open) process_hys_text(substr(rest, 1, closing - 1), current) substr(rest, closing)
+            line = process_hys_text(substr(line, 1, closing - 1), hys_name) substr(line, closing)
             if (hys_idx != 7) bad = 1
-            hys_idx = 0; hys_name = ""
+            in_hys = 0; hys_idx = 0; hys_name = ""
           } else {
-            line = substr(line, 1, open) process_hys_text(rest, current)
-            in_hys = 1
+            line = process_hys_text(line, hys_name)
+          }
+        } else if (is_target(current) && line ~ /"HotHysteresis"[[:space:]]*:/) {
+          if (seen_hys[current]++) bad = 1
+          hys_seen++
+          hys_name = current
+          hys_idx = 0
+          field_pos = index(line, "\"HotHysteresis\"")
+          rel_open = index(substr(line, field_pos), "[")
+          open = rel_open > 0 ? field_pos + rel_open - 1 : 0
+          if (open < 1) {
+            bad = 1
+          } else {
+            rest = substr(line, open + 1)
+            closing = index(rest, "]")
+            if (closing > 0) {
+              line = substr(line, 1, open) process_hys_text(substr(rest, 1, closing - 1), current) substr(rest, closing)
+              if (hys_idx != 7) bad = 1
+              hys_idx = 0; hys_name = ""
+            } else {
+              line = substr(line, 1, open) process_hys_text(rest, current)
+              in_hys = 1
+            }
+          }
+        }
+
+        if (is_mrs_target(current) && line ~ /"MaxReleaseStep"[[:space:]]*:/) {
+          line = patch_mrs_line(line, mrs_enabled())
+        }
+      }
+
+      if (outdoor_delta > 0) {
+        if (in_hot) {
+          closing = index(line, "]")
+          if (closing > 0) {
+            line = adjust_hot_numbers(substr(line, 1, closing - 1)) substr(line, closing)
+            in_hot = 0
+          } else {
+            line = adjust_hot_numbers(line)
+          }
+        } else if (current == "VIRTUAL-SKIN" && line ~ /"HotThreshold"[[:space:]]*:/) {
+          hot_seen++
+          field_pos = index(line, "\"HotThreshold\"")
+          rel_open = index(substr(line, field_pos), "[")
+          open = rel_open > 0 ? field_pos + rel_open - 1 : 0
+          if (open < 1) {
+            bad = 1
+          } else {
+            rest = substr(line, open + 1)
+            closing = index(rest, "]")
+            if (closing > 0) {
+              line = substr(line, 1, open) adjust_hot_numbers(substr(rest, 1, closing - 1)) substr(rest, closing)
+            } else {
+              line = substr(line, 1, open) adjust_hot_numbers(rest)
+              in_hot = 1
+            }
           }
         }
       }
 
-      if (is_mrs_target(current) && line ~ /"MaxReleaseStep"[[:space:]]*:/) {
-        line = patch_mrs_line(line, mrs_enabled())
-      }
       print line
     }
     END {
-      if (in_hys) bad = 1
-      if (mrs_per_sensor["VIRTUAL-SKIN-CPU-LIGHT-ODPM"] < 1 ||
-          mrs_per_sensor["VIRTUAL-SKIN-CPU-MID"] < 1 ||
-          mrs_per_sensor["VIRTUAL-SKIN-CPU-ODPM"] < 1 ||
-          mrs_per_sensor["VIRTUAL-SKIN-CPU-HIGH"] < 1 ||
-          mrs_per_sensor["VIRTUAL-SKIN-SOC"] < 1) bad = 1
-      if (hys_seen != 7 || mrs_seen != 32) bad = 1
-      if (hys_enabled() && hys_changes != 15) bad = 1
-      if (!hys_enabled() && hys_changes != 0) bad = 1
-      if (mrs_enabled() && mrs_changes != 32) bad = 1
-      if (!mrs_enabled() && mrs_changes != 0) bad = 1
+      if (in_hys || in_hot) bad = 1
+      if (recovery_mode != "stock") {
+        if (mrs_per_sensor["VIRTUAL-SKIN-CPU-LIGHT-ODPM"] < 1 ||
+            mrs_per_sensor["VIRTUAL-SKIN-CPU-MID"] < 1 ||
+            mrs_per_sensor["VIRTUAL-SKIN-CPU-ODPM"] < 1 ||
+            mrs_per_sensor["VIRTUAL-SKIN-CPU-HIGH"] < 1 ||
+            mrs_per_sensor["VIRTUAL-SKIN-SOC"] < 1) bad = 1
+        if (hys_seen != 7 || mrs_seen != 32) bad = 1
+        if (hys_enabled() && hys_changes != 15) bad = 1
+        if (!hys_enabled() && hys_changes != 0) bad = 1
+        if (mrs_enabled() && mrs_changes != 32) bad = 1
+        if (!mrs_enabled() && mrs_changes != 0) bad = 1
+      }
+      if (outdoor_delta > 0) {
+        if (hot_seen != 1 || hot_changes < 1) bad = 1
+      }
       if (bad) exit 40
     }
   ' "$_src" > "$_dst"
@@ -244,7 +327,8 @@ recovery_patch_file() {
 
 recovery_write_state() {
   _mode="$1"
-  _out_sha="$2"
+  _delta="$2"
+  _out_sha="$3"
   mkdir -p "$GUARD_DIR" 2>/dev/null || true
   _tmp="$GUARD_DIR/recovery-state.env.tmp.$$"
   {
@@ -253,6 +337,7 @@ recovery_write_state() {
     printf 'incremental=%s\n' "$(device_incremental)"
     printf 'fingerprint=%s\n' "$(device_fingerprint)"
     printf 'mode=%s\n' "$_mode"
+    printf 'outdoor_delta=%s\n' "$_delta"
     printf 'output_sha256=%s\n' "$_out_sha"
   } > "$_tmp"
   chmod 0600 "$_tmp" 2>/dev/null || true
@@ -261,6 +346,7 @@ recovery_write_state() {
 
 recovery_apply() {
   _mode="$(recovery_mode)"
+  _delta="$(thermal_outdoor_delta)"
 
   if ! is_pixel11; then
     recovery_remove_overlay
@@ -269,11 +355,11 @@ recovery_apply() {
     return 1
   fi
 
-  if [ "$_mode" = stock ]; then
+  if [ "$_mode" = stock ] && [ "$_delta" = 0 ]; then
     recovery_remove_overlay
     cfg_set RECOVERY_DISABLED 0
-    recovery_write_state stock none
-    log_line "RECOVERY applied mode=stock materialization=stock-no-overlay"
+    recovery_write_state stock 0 none
+    log_line "RECOVERY applied mode=stock outdoor_delta=0 materialization=stock-no-overlay"
     return 0
   fi
 
@@ -289,11 +375,11 @@ recovery_apply() {
   _tmp="$GUARD_DIR/.${RECOVERY_TARGET_FILE}.tmp.$$"
   mkdir -p "$GUARD_DIR" "$_target_dir" 2>/dev/null || return 1
 
-  if ! recovery_patch_file "$_src" "$_tmp" "$_mode"; then
+  if ! recovery_patch_file "$_src" "$_tmp" "$_mode" "$_delta"; then
     rm -f "$_tmp" 2>/dev/null || true
     recovery_remove_overlay
     cfg_set RECOVERY_DISABLED 1
-    log_line "RECOVERY fail reason=validation_rejected mode=$_mode"
+    log_line "RECOVERY fail reason=validation_rejected mode=$_mode outdoor_delta=$_delta"
     return 1
   fi
 
@@ -312,18 +398,19 @@ recovery_apply() {
   chmod 0644 "$_target" 2>/dev/null || true
 
   cfg_set RECOVERY_DISABLED 0
-  recovery_write_state "$_mode" "$_out_sha"
-  log_line "RECOVERY applied mode=$_mode materialization=sparse-overlay sha=$_out_sha"
+  recovery_write_state "$_mode" "$_delta" "$_out_sha"
+  log_line "RECOVERY applied mode=$_mode outdoor_delta=$_delta materialization=sparse-overlay sha=$_out_sha"
   return 0
 }
 
 # Called in post-fs-data: auto-revalidates after an OTA or overlay drift.
 recovery_ota_check() {
   _mode="$(recovery_mode)"
+  _delta="$(thermal_outdoor_delta)"
   _state="$GUARD_DIR/recovery-state.env"
   _target="$MODDIR/system/vendor/etc/$RECOVERY_TARGET_FILE"
 
-  if [ "$_mode" = stock ]; then
+  if [ "$_mode" = stock ] && [ "$_delta" = 0 ]; then
     recovery_remove_overlay
     cfg_set RECOVERY_DISABLED 0
     return 0
@@ -337,12 +424,14 @@ recovery_ota_check() {
     _s_inc="$(sed -n 's/^incremental=//p' "$_state" | tail -n 1)"
     _s_fp="$(sed -n 's/^fingerprint=//p' "$_state" | tail -n 1)"
     _s_mode="$(sed -n 's/^mode=//p' "$_state" | tail -n 1)"
+    _s_delta="$(sed -n 's/^outdoor_delta=//p' "$_state" | tail -n 1)"
     _s_sha="$(sed -n 's/^output_sha256=//p' "$_state" | tail -n 1)"
 
     [ "$_s_bld" = "$(device_build)" ] || _needs=1
     [ "$_s_inc" = "$(device_incremental)" ] || _needs=1
     [ "$_s_fp" = "$(device_fingerprint)" ] || _needs=1
     [ "$_s_mode" = "$_mode" ] || _needs=1
+    [ "$_s_delta" = "$_delta" ] || _needs=1
     if [ ! -s "$_target" ] || [ "$(recovery_sha "$_target")" != "$_s_sha" ]; then
       _needs=1
     fi
@@ -358,11 +447,13 @@ recovery_ota_check() {
 
 recovery_status() {
   _mode="$(recovery_mode)"
+  _delta="$(thermal_outdoor_delta)"
   _rdis="$(cfg_get RECOVERY_DISABLED)"; [ -n "$_rdis" ] || _rdis=0
   _ov="absent"
   [ -s "$MODDIR/system/vendor/etc/$RECOVERY_TARGET_FILE" ] && _ov="present"
   msg "  Recovery mode:     $_mode (disabled=$_rdis)"
   msg "  HotHysteresis:     $([ "$(cfg_get RECOVERY_HYSTERESIS)" = 1 ] && printf ON || printf OFF)"
   msg "  MaxReleaseStep:    $([ "$(cfg_get RECOVERY_MAX_RELEASE_STEP)" = 1 ] && printf ON || printf OFF)"
+  msg "  Thermal profile:   $(thermal_outdoor_label "$_delta")"
   msg "  Sparse overlay:    $_ov"
 }

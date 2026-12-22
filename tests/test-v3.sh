@@ -44,7 +44,11 @@ cp "$REPO_ROOT/tools/families/pixel11.sh" "$MODDIR/tools/families/"
 cat > "$STOCK_ETC/thermal_info_config_common.json" <<'EOF'
 {
   "Sensors": [
-    { "Name": "VIRTUAL-SKIN", "HotHysteresis": [0, 1.9, 1.9, 1.9, 1.4, 1.9, 1.9] },
+    {
+      "Name": "VIRTUAL-SKIN",
+      "HotThreshold": ["NAN", 37.0, 39.0, 41.0, 43.0, 45.0, 47.0],
+      "HotHysteresis": [0, 1.9, 1.9, 1.9, 1.4, 1.9, 1.9]
+    },
     { "Name": "VIRTUAL-SKIN-HINT", "HotHysteresis": [0, 1.9, 1.9, 1.9, 1.4, 1.9, 1.9] },
     {
       "Name": "VIRTUAL-SKIN-CPU-LIGHT-ODPM",
@@ -145,7 +149,7 @@ fi
 cfg_set RECOVERY_HYSTERESIS 0
 cfg_set RECOVERY_MAX_RELEASE_STEP 1
 if recovery_apply && grep -q '"MaxReleaseStep": 2' "$MODDIR/system/vendor/etc/thermal_info_config_common.json" &&
-   ! grep -q '1.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
+   ! grep -q '"HotHysteresis".*1\.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
   ok "recovery max-release-step-only patches 32 bindings only"
 else
   ng "recovery max-release-step-only failed"
@@ -153,11 +157,40 @@ fi
 
 cfg_set RECOVERY_HYSTERESIS 1
 cfg_set RECOVERY_MAX_RELEASE_STEP 1
+cfg_set THERMAL_OUTDOOR_DELTA 0
 if recovery_apply && grep -q '1.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json" &&
    grep -q '"MaxReleaseStep": 2' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
   ok "recovery combined patches both"
 else
   ng "recovery combined failed"
+fi
+
+# 4b. Test Outdoor Thermal +1C, +2C, +3C (uncapped) with Recovery Stock and Combined.
+cfg_set RECOVERY_HYSTERESIS 0
+cfg_set RECOVERY_MAX_RELEASE_STEP 0
+cfg_set THERMAL_OUTDOOR_DELTA 1
+if recovery_apply && grep -q '38.0, 40.0, 42.0, 44.0, 46.0, 48.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
+  ok "thermal outdoor +1C patches VIRTUAL-SKIN HotThreshold"
+else
+  ng "thermal outdoor +1C failed"
+fi
+
+cfg_set THERMAL_OUTDOOR_DELTA 2
+if recovery_apply && grep -q '39.0, 41.0, 43.0, 45.0, 47.0, 49.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
+  ok "thermal outdoor +2C patches VIRTUAL-SKIN HotThreshold"
+else
+  ng "thermal outdoor +2C failed"
+fi
+
+cfg_set RECOVERY_HYSTERESIS 1
+cfg_set RECOVERY_MAX_RELEASE_STEP 1
+cfg_set THERMAL_OUTDOOR_DELTA 3
+if recovery_apply && grep -q '40.0, 42.0, 44.0, 46.0, 48.0, 50.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json" &&
+   grep -q '1.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json" &&
+   grep -q '"MaxReleaseStep": 2' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
+  ok "thermal outdoor +3C combined with recovery"
+else
+  ng "thermal outdoor +3C combined failed"
 fi
 
 # 5. Test fail-closed OTA change with incompatible stock file.

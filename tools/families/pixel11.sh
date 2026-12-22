@@ -9,17 +9,24 @@ family_label() {
 }
 
 family_install_menu() {
-  ui_menu "1/3 HotHysteresis (faster cooldown)" 0 \
+  ui_menu "1/4 HotHysteresis (faster cooldown)" 0 \
     "OFF (Stock)" \
     "ON (1.0 C hysteresis)"
   cfg_set RECOVERY_HYSTERESIS "$UI_INDEX"
 
-  ui_menu "2/3 MaxReleaseStep (faster step-down)" 0 \
+  ui_menu "2/4 MaxReleaseStep (faster step-down)" 0 \
     "OFF (Stock)" \
     "ON (2-step release)"
   cfg_set RECOVERY_MAX_RELEASE_STEP "$UI_INDEX"
 
-  ui_menu "3/3 ZRAM 100% (CPU lz4)" 1 \
+  ui_menu "3/4 Thermal Profile (VIRTUAL-SKIN)" 0 \
+    "Stock (0 C)" \
+    "Outdoor Safe (+1 C)" \
+    "Outdoor Plus (+2 C)" \
+    "Outdoor Extended (+3 C)"
+  cfg_set THERMAL_OUTDOOR_DELTA "$UI_INDEX"
+
+  ui_menu "4/4 ZRAM 100% (CPU lz4)" 1 \
     "OFF (Stock)" \
     "ON (100% RAM ZRAM)"
   cfg_set ENABLE_ZRAM_100P "$UI_INDEX"
@@ -42,11 +49,11 @@ family_install_menu() {
 
 family_install_apply() {
   msg ""
-  msg "- Applying Pixel 11 Recovery overlay..."
+  msg "- Applying Pixel 11 Thermal & Recovery overlay..."
   if recovery_apply; then
-    msg "- Recovery: $(recovery_mode) (OK)"
+    msg "- Recovery: $(recovery_mode) | Thermal: $(thermal_outdoor_label) (OK)"
   else
-    msg "! Recovery validation failed; left Stock (fail-closed)"
+    msg "! Thermal/Recovery validation failed; left Stock (fail-closed)"
   fi
 
   msg "- Reconciling ZRAM fstab..."
@@ -103,6 +110,18 @@ family_badge_description() {
     _r_txt="$_w Recovery Stock"
   fi
 
+  _delta="$(thermal_outdoor_delta)"
+  if [ "$_rdis" = 1 ]; then
+    _t_txt="$_r Thermal Off"
+  else
+    case "$_delta" in
+      1) _t_txt="$_g +1°C" ;;
+      2) _t_txt="$_g +2°C" ;;
+      3) _t_txt="$_g +3°C" ;;
+      *) _t_txt="$_w Thermal Stock" ;;
+    esac
+  fi
+
   _z="$(cfg_get ENABLE_ZRAM_100P)"; [ -n "$_z" ] || _z=0
 
   if [ "$_z" = 1 ]; then
@@ -116,7 +135,7 @@ family_badge_description() {
     _z_txt="$_w ZRAM Off"
   fi
 
-  printf '%s\n' "$_r_txt · $_z_txt"
+  printf '%s\n' "$_r_txt · $_t_txt · $_z_txt"
 }
 
 pixel11_menu_recovery() {
@@ -184,6 +203,23 @@ pixel11_menu_memory() {
   fi
 }
 
+pixel11_menu_thermal() {
+  _delta="$(thermal_outdoor_delta)"
+  ui_menu "Thermal Profile (VIRTUAL-SKIN)" "$_delta" \
+    "Stock (0 C)" \
+    "Outdoor Safe (+1 C)" \
+    "Outdoor Plus (+2 C)" \
+    "Outdoor Extended (+3 C)"
+  cfg_set THERMAL_OUTDOOR_DELTA "$UI_INDEX"
+
+  if recovery_apply; then
+    msg "- Thermal updated to: $(thermal_outdoor_label)"
+    msg "- Reboot required for ThermalHAL to load overlay changes"
+  else
+    msg "! Thermal validation failed; kept Stock (fail-closed)"
+  fi
+}
+
 family_action_menu() {
   pixel11_show_overview() {
     ui_header "Pixel Control V3 - $(family_label)" "Device: $(device_codename) | Build: $(device_build)"
@@ -196,14 +232,16 @@ family_action_menu() {
   while :; do
     ui_menu "Pixel Control V3 - Action Menu" 0 \
       "Recovery (HotHysteresis / MaxReleaseStep)" \
+      "Thermal Profile (Stock / +1C / +2C / +3C)" \
       "Memory (ZRAM 100% / page-cluster / LMKD)" \
       "Refresh Status" \
       "Exit"
 
     case "$UI_INDEX" in
       0) pixel11_menu_recovery; update_badges ;;
-      1) pixel11_menu_memory; update_badges ;;
-      2) pixel11_show_overview ;;
+      1) pixel11_menu_thermal; update_badges ;;
+      2) pixel11_menu_memory; update_badges ;;
+      3) pixel11_show_overview ;;
       *) break ;;
     esac
 
