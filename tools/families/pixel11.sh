@@ -19,7 +19,7 @@ family_install_menu() {
     "ON (2-step release)"
   cfg_set RECOVERY_MAX_RELEASE_STEP "$UI_INDEX"
 
-  ui_menu "3/4 Thermal Profile (VIRTUAL-SKIN)" 0 \
+  ui_menu "3/4 Thermal Profile (CPU/SOC + Skin)" 0 \
     "Stock (0 C)" \
     "Outdoor Safe (+1 C)" \
     "Outdoor Plus (+2 C)" \
@@ -207,7 +207,7 @@ pixel11_menu_memory() {
 
 pixel11_menu_thermal() {
   _delta="$(thermal_outdoor_delta)"
-  ui_menu "Thermal Profile (VIRTUAL-SKIN)" "$_delta" \
+  ui_menu "Thermal Profile (CPU/SOC + Skin)" "$_delta" \
     "Stock (0 C)" \
     "Outdoor Safe (+1 C)" \
     "Outdoor Plus (+2 C)" \

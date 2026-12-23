@@ -40,18 +40,23 @@ cp "$REPO_ROOT/tools/common.sh" "$REPO_ROOT/tools/recovery.sh" "$REPO_ROOT/tools
 cp "$REPO_ROOT/tools/families/pixel11.sh" "$MODDIR/tools/families/"
 
 # Build a realistic mock Tensor G6 thermal_info_config_common.json with exact expected counts
-# (7 HotHysteresis arrays, 32 MaxReleaseStep bindings).
+# (7 HotHysteresis arrays, 32 MaxReleaseStep bindings, 6 Thermal HotThreshold targets + untouched controls).
 cat > "$STOCK_ETC/thermal_info_config_common.json" <<'EOF'
 {
   "Sensors": [
     {
       "Name": "VIRTUAL-SKIN",
-      "HotThreshold": ["NAN", 37.0, 39.0, 41.0, 43.0, 45.0, 47.0],
+      "HotThreshold": ["NAN", 39.0, 43.0, 45.0, 46.5, 52.0, 65.0],
       "HotHysteresis": [0, 1.9, 1.9, 1.9, 1.4, 1.9, 1.9]
     },
-    { "Name": "VIRTUAL-SKIN-HINT", "HotHysteresis": [0, 1.9, 1.9, 1.9, 1.4, 1.9, 1.9] },
+    {
+      "Name": "VIRTUAL-SKIN-HINT",
+      "HotThreshold": ["NAN", 37.0, 43.0, 45.0, 46.5, 52.0, 55.0],
+      "HotHysteresis": [0, 1.9, 1.9, 1.9, 1.4, 1.9, 1.9]
+    },
     {
       "Name": "VIRTUAL-SKIN-CPU-LIGHT-ODPM",
+      "HotThreshold": ["NAN", 37.0, 39.0, "NAN", "NAN", "NAN", "NAN"],
       "HotHysteresis": [0, 0, 1.9, 0, 0, 0, 0],
       "BindedCdevInfo": [
         { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
@@ -60,6 +65,7 @@ cat > "$STOCK_ETC/thermal_info_config_common.json" <<'EOF'
     },
     {
       "Name": "VIRTUAL-SKIN-CPU-MID",
+      "HotThreshold": ["NAN", 39.0, 41.0, "NAN", "NAN", "NAN", "NAN"],
       "HotHysteresis": [0, 0, 1.9, 0, 0, 0, 0],
       "BindedCdevInfo": [
         { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
@@ -68,6 +74,7 @@ cat > "$STOCK_ETC/thermal_info_config_common.json" <<'EOF'
     },
     {
       "Name": "VIRTUAL-SKIN-CPU-ODPM",
+      "HotThreshold": ["NAN", 39.0, 41.0, "NAN", "NAN", "NAN", "NAN"],
       "HotHysteresis": [0, 0, 1.9, 0, 0, 0, 0],
       "BindedCdevInfo": [
         { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
@@ -76,6 +83,7 @@ cat > "$STOCK_ETC/thermal_info_config_common.json" <<'EOF'
     },
     {
       "Name": "VIRTUAL-SKIN-CPU-HIGH",
+      "HotThreshold": ["NAN", 41.0, 43.0, "NAN", "NAN", "NAN", "NAN"],
       "HotHysteresis": [0, 0, 1.9, 0, 0, 0, 0],
       "BindedCdevInfo": [
         { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
@@ -84,12 +92,18 @@ cat > "$STOCK_ETC/thermal_info_config_common.json" <<'EOF'
     },
     {
       "Name": "VIRTUAL-SKIN-SOC",
+      "HotThreshold": ["NAN", 37.0, 39.0, 41.0, 45.0, 46.5, 52.0],
       "HotHysteresis": [0, 0, 1.9, 1.9, 1.9, 1.4, 1.9],
       "BindedCdevInfo": [
         { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
         { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
         { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
       ]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-SOC-EXTREME",
+      "HotThreshold": ["NAN", "NAN", "NAN", 45.0, 46.0, "NAN", "NAN"],
+      "HotHysteresis": [0, 0, 0, 0, 0.9, 0, 0]
     }
   ]
 }
@@ -165,19 +179,33 @@ else
   ng "recovery combined failed"
 fi
 
-# 4b. Test Outdoor Thermal +1C, +2C, +3C (uncapped) with Recovery Stock and Combined.
+# 4b. Test Outdoor Thermal +1C, +2C, +3C on 6 CPU/SOC + Skin sensors while preserving
+# EMERGENCY/SHUTDOWN tiers and untouched control sensors (HINT, SOC-EXTREME).
+_ov="$MODDIR/system/vendor/etc/thermal_info_config_common.json"
 cfg_set RECOVERY_HYSTERESIS 0
 cfg_set RECOVERY_MAX_RELEASE_STEP 0
 cfg_set THERMAL_OUTDOOR_DELTA 1
-if recovery_apply && grep -q '38.0, 40.0, 42.0, 44.0, 46.0, 48.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
-  ok "thermal outdoor +1C patches VIRTUAL-SKIN HotThreshold"
+if recovery_apply &&
+   grep -q '"HotThreshold": \["NAN", 40.0, 44.0, 46.0, 47.5, 52.0, 65.0\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 38.0, 40.0, "NAN", "NAN", "NAN", "NAN"\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 40.0, 42.0, "NAN", "NAN", "NAN", "NAN"\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 42.0, 44.0, "NAN", "NAN", "NAN", "NAN"\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 38.0, 40.0, 42.0, 45.0, 46.5, 52.0\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 37.0, 43.0, 45.0, 46.5, 52.0, 55.0\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", "NAN", "NAN", 45.0, 46.0, "NAN", "NAN"\]' "$_ov"; then
+  ok "thermal outdoor +1C patches 6 CPU/SOC+Skin sensors and preserves safety tiers"
 else
   ng "thermal outdoor +1C failed"
 fi
 
 cfg_set THERMAL_OUTDOOR_DELTA 2
-if recovery_apply && grep -q '39.0, 41.0, 43.0, 45.0, 47.0, 49.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
-  ok "thermal outdoor +2C patches VIRTUAL-SKIN HotThreshold"
+if recovery_apply &&
+   grep -q '"HotThreshold": \["NAN", 41.0, 45.0, 47.0, 48.5, 52.0, 65.0\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 39.0, 41.0, "NAN", "NAN", "NAN", "NAN"\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 41.0, 43.0, "NAN", "NAN", "NAN", "NAN"\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 43.0, 45.0, "NAN", "NAN", "NAN", "NAN"\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 39.0, 41.0, 43.0, 45.0, 46.5, 52.0\]' "$_ov"; then
+  ok "thermal outdoor +2C patches 6 CPU/SOC+Skin sensors"
 else
   ng "thermal outdoor +2C failed"
 fi
@@ -185,12 +213,26 @@ fi
 cfg_set RECOVERY_HYSTERESIS 1
 cfg_set RECOVERY_MAX_RELEASE_STEP 1
 cfg_set THERMAL_OUTDOOR_DELTA 3
-if recovery_apply && grep -q '40.0, 42.0, 44.0, 46.0, 48.0, 50.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json" &&
-   grep -q '1.0' "$MODDIR/system/vendor/etc/thermal_info_config_common.json" &&
-   grep -q '"MaxReleaseStep": 2' "$MODDIR/system/vendor/etc/thermal_info_config_common.json"; then
+if recovery_apply &&
+   grep -q '"HotThreshold": \["NAN", 42.0, 46.0, 48.0, 49.5, 52.0, 65.0\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 40.0, 42.0, "NAN", "NAN", "NAN", "NAN"\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 42.0, 44.0, "NAN", "NAN", "NAN", "NAN"\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 44.0, 46.0, "NAN", "NAN", "NAN", "NAN"\]' "$_ov" &&
+   grep -q '"HotThreshold": \["NAN", 40.0, 42.0, 44.0, 45.0, 46.5, 52.0\]' "$_ov" &&
+   grep -q '"HotHysteresis".*1\.0' "$_ov" &&
+   grep -q '"MaxReleaseStep": 2' "$_ov"; then
   ok "thermal outdoor +3C combined with recovery"
 else
   ng "thermal outdoor +3C combined failed"
+fi
+
+# 4c. Test monotonicity guard: fails closed if shifted threshold meets/exceeds next stock tier.
+_bad_json="$TMP/bad_order.json"
+sed 's/41.0, 45.0, 46.5/42.0, 45.0, 46.5/' "$STOCK_ETC/thermal_info_config_common.json" > "$_bad_json"
+if ! recovery_patch_file "$_bad_json" "$TMP/bad_out.json" stock 3; then
+  ok "thermal monotonicity guard rejects tier collision"
+else
+  ng "thermal monotonicity guard should reject tier collision"
 fi
 
 # 5. Test fail-closed OTA change with incompatible stock file.

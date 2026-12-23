@@ -2,7 +2,8 @@
 # Unified Pixel 11 (Tensor G6) Thermal & Recovery controls:
 #   - HotHysteresis (7 VIRTUAL-SKIN* sensors, 15 slots -> 1.0)
 #   - MaxReleaseStep (5 CPU/SOC sensors, 32 bindings -> 2)
-#   - Outdoor Thermal Profile (+1C / +2C / +3C on VIRTUAL-SKIN HotThreshold)
+#   - Outdoor Thermal Profile (+1C / +2C / +3C on 6 CPU/SOC + Skin sensors,
+#     15 lower/mid HotThreshold slots; EMERGENCY/SHUTDOWN/EXTREME stay stock)
 # Uses sparse single-file overlay (thermal_info_config_common.json) or stock-no-overlay.
 
 RECOVERY_TARGET_FILE="thermal_info_config_common.json"
@@ -98,8 +99,9 @@ recovery_find_stock() {
 }
 
 # Strict AWK patcher for Tensor G6 thermal_info_config_common.json.
-# Supports Recovery (HotHysteresis / MaxReleaseStep) and Outdoor (+1/+2/+3 C on VIRTUAL-SKIN).
-# Fails closed (exit 40) if stock values or target counts do not match.
+# Supports Recovery (HotHysteresis / MaxReleaseStep) and Outdoor (+1/+2/+3 C on
+# VIRTUAL-SKIN + 5 CPU/SOC PID sensors, keeping EMERGENCY/SHUTDOWN tiers stock).
+# Fails closed (exit 40) if stock values, counts, or ascending order do not match.
 recovery_patch_file() {
   _src="$1"
   _dst="$2"
@@ -139,8 +141,17 @@ recovery_patch_file() {
     function is_mrs_target(name) {
       return is_cpu_target(name) || name == "VIRTUAL-SKIN-SOC"
     }
+    function is_hot_target(name) {
+      return name == "VIRTUAL-SKIN" || is_mrs_target(name)
+    }
     function hys_enabled() { return recovery_mode == "hysteresis" || recovery_mode == "combined" }
     function mrs_enabled() { return recovery_mode == "max-release-step" || recovery_mode == "combined" }
+    function mod_hot(name, idx) {
+      if (name == "VIRTUAL-SKIN") return idx >= 2 && idx <= 5
+      if (is_cpu_target(name)) return idx == 2 || idx == 3
+      if (name == "VIRTUAL-SKIN-SOC") return idx >= 2 && idx <= 4
+      return 0
+    }
     function expected_hys(name, idx) {
       if (name == "VIRTUAL-SKIN" || name == "VIRTUAL-SKIN-HINT") {
         if (idx == 1) return "0"
@@ -183,24 +194,36 @@ recovery_patch_file() {
       }
       return out text
     }
-    function adjust_hot_numbers(text, out, tok, dot, dec, fmt, v) {
+    function process_hot_text(text, name, out, tok, dot, dec, fmt, v) {
       out = ""
-      while (match(text, /[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)/)) {
+      while (match(text, /("NAN"|[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+))/)) {
         tok = substr(text, RSTART, RLENGTH)
-        v = tok + outdoor_delta
-        if (tok ~ /[.]/) {
-          dot = index(tok, ".")
-          dec = length(tok) - dot
-          fmt = "%." dec "f"
-          tok = sprintf(fmt, v)
-        } else if (v == int(v)) {
-          tok = sprintf("%d", v)
+        hot_idx++
+        if (tok == "\"NAN\"") {
+          if (mod_hot(name, hot_idx)) bad = 1
+          out = out substr(text, 1, RSTART - 1) tok
         } else {
-          tok = sprintf("%.1f", v)
+          v = tok + 0
+          if (mod_hot(name, hot_idx)) {
+            v = v + outdoor_delta
+            if (tok ~ /[.]/) {
+              dot = index(tok, ".")
+              dec = length(tok) - dot
+              fmt = "%." dec "f"
+              tok = sprintf(fmt, v)
+            } else if (v == int(v)) {
+              tok = sprintf("%d", v)
+            } else {
+              tok = sprintf("%.1f", v)
+            }
+            hot_changes++
+          }
+          if (prev_hot_set && v <= prev_hot_val) bad = 1
+          prev_hot_val = v
+          prev_hot_set = 1
+          out = out substr(text, 1, RSTART - 1) tok
         }
-        out = out substr(text, 1, RSTART - 1) tok
         text = substr(text, RSTART + RLENGTH)
-        hot_changes++
       }
       return out text
     }
@@ -224,7 +247,8 @@ recovery_patch_file() {
       return out line
     }
     BEGIN {
-      current = ""; in_hys = 0; hys_idx = 0; in_hot = 0
+      current = ""; in_hys = 0; hys_idx = 0; in_hot = 0; hot_idx = 0; hot_name = ""
+      prev_hot_set = 0; prev_hot_val = 0
       hys_seen = 0; mrs_seen = 0; hys_changes = 0; mrs_changes = 0
       hot_seen = 0; hot_changes = 0; bad = 0
     }
@@ -276,13 +300,18 @@ recovery_patch_file() {
         if (in_hot) {
           closing = index(line, "]")
           if (closing > 0) {
-            line = adjust_hot_numbers(substr(line, 1, closing - 1)) substr(line, closing)
-            in_hot = 0
+            line = process_hot_text(substr(line, 1, closing - 1), hot_name) substr(line, closing)
+            if (hot_idx != 7) bad = 1
+            in_hot = 0; hot_idx = 0; hot_name = ""; prev_hot_set = 0
           } else {
-            line = adjust_hot_numbers(line)
+            line = process_hot_text(line, hot_name)
           }
-        } else if (current == "VIRTUAL-SKIN" && line ~ /"HotThreshold"[[:space:]]*:/) {
+        } else if (is_hot_target(current) && line ~ /"HotThreshold"[[:space:]]*:/) {
+          if (seen_hot[current]++) bad = 1
           hot_seen++
+          hot_name = current
+          hot_idx = 0
+          prev_hot_set = 0
           field_pos = index(line, "\"HotThreshold\"")
           rel_open = index(substr(line, field_pos), "[")
           open = rel_open > 0 ? field_pos + rel_open - 1 : 0
@@ -292,9 +321,11 @@ recovery_patch_file() {
             rest = substr(line, open + 1)
             closing = index(rest, "]")
             if (closing > 0) {
-              line = substr(line, 1, open) adjust_hot_numbers(substr(rest, 1, closing - 1)) substr(rest, closing)
+              line = substr(line, 1, open) process_hot_text(substr(rest, 1, closing - 1), current) substr(rest, closing)
+              if (hot_idx != 7) bad = 1
+              hot_idx = 0; hot_name = ""; prev_hot_set = 0
             } else {
-              line = substr(line, 1, open) adjust_hot_numbers(rest)
+              line = substr(line, 1, open) process_hot_text(rest, current)
               in_hot = 1
             }
           }
@@ -318,7 +349,7 @@ recovery_patch_file() {
         if (!mrs_enabled() && mrs_changes != 0) bad = 1
       }
       if (outdoor_delta > 0) {
-        if (hot_seen != 1 || hot_changes < 1) bad = 1
+        if (hot_seen != 6 || hot_changes != 15) bad = 1
       }
       if (bad) exit 40
     }
