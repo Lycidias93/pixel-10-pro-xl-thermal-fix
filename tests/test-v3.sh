@@ -19,6 +19,7 @@ for f in \
   "$REPO_ROOT/tools/common.sh" \
   "$REPO_ROOT/tools/recovery.sh" \
   "$REPO_ROOT/tools/memory.sh" \
+  "$REPO_ROOT/tools/families/pixel10.sh" \
   "$REPO_ROOT/tools/families/pixel11.sh"; do
   if sh -n "$f"; then
     ok "syntax $(basename "$f")"
@@ -37,7 +38,7 @@ STOCK_ETC="$TMP/stock_vendor_etc"
 mkdir -p "$MODDIR/tools/families" "$DATA_DIR" "$STOCK_ETC"
 cp "$REPO_ROOT/module.prop" "$MODDIR/"
 cp "$REPO_ROOT/tools/common.sh" "$REPO_ROOT/tools/recovery.sh" "$REPO_ROOT/tools/memory.sh" "$REPO_ROOT/tools/fstab.zram.100p" "$MODDIR/tools/"
-cp "$REPO_ROOT/tools/families/pixel11.sh" "$MODDIR/tools/families/"
+cp "$REPO_ROOT/tools/families/pixel10.sh" "$REPO_ROOT/tools/families/pixel11.sh" "$MODDIR/tools/families/"
 
 # Build a realistic mock Tensor G6 thermal_info_config_common.json with exact expected counts
 # (7 HotHysteresis arrays, 32 MaxReleaseStep bindings, 6 Thermal HotThreshold targets + untouched controls).
@@ -127,17 +128,28 @@ if load_family grizzly && [ "$FAMILY_NAME" = pixel11 ]; then
 else
   ng "family dispatcher failed for grizzly"
 fi
-if ! load_family mustang; then
+if load_family mustang && [ "$FAMILY_NAME" = pixel10 ]; then
+  ok "family dispatcher loads pixel10"
+else
+  ng "family dispatcher failed for mustang"
+fi
+if ! load_family stallion; then
   ok "family dispatcher rejects unregistered device"
 else
-  ng "family dispatcher should reject mustang"
+  ng "family dispatcher should reject stallion"
 fi
+load_family grizzly
 
-# 2. Test device guard.
+# 2. Test device guards.
 if is_pixel11 grizzly && is_pixel11 cubs && is_pixel11 kodiak && is_pixel11 yogi && ! is_pixel11 mustang; then
   ok "device check admits Pixel 11 only"
 else
-  ng "device check failed"
+  ng "device check failed for Pixel 11"
+fi
+if is_pixel10 frankel && is_pixel10 blazer && is_pixel10 mustang && is_pixel10 rango && ! is_pixel10 grizzly && ! is_pixel10 stallion; then
+  ok "device check admits Pixel 10 (Tensor G5) only"
+else
+  ng "device check failed for Pixel 10"
 fi
 
 # 3. Test stock-no-overlay.
@@ -253,7 +265,156 @@ else
   ng "yogi (Fold) patching failed"
 fi
 rm -f "$MODDIR/system/vendor/etc/thermal_info_config.json"
+
+# 4e. Test Pixel 10 (Tensor G5: mustang, rango, frankel/blazer 2-file override + atomic fail-closed).
+P10_ETC="$TMP/p10_vendor_etc"
+mkdir -p "$P10_ETC"
+cat > "$P10_ETC/thermal_info_config_throttling.json" <<'EOF'
+{
+  "Sensors": [
+    {
+      "Name": "VIRTUAL-SKIN",
+      "HotThreshold": ["NAN", 39, 43, 45, 46.5, 52, 55.0],
+      "HotHysteresis": [0.0, 1.9, 1.9, 1.9, 1.4, 1.9, 1.9]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-HINT",
+      "HotThreshold": ["NAN", 37.0, 43.0, 45.0, 46.5, 52.0, 55.0],
+      "HotHysteresis": [0.0, 1.9, 1.9, 1.9, 1.4, 1.9, 1.9]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-CPU-LIGHT-ODPM",
+      "HotThreshold": ["NAN", 37.0, 39.0, "NAN", "NAN", "NAN", "NAN"],
+      "HotHysteresis": [0.0, 0.0, 1.9, 0.0, 0.0, 0.0, 0.0],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-CPU-MID",
+      "HotThreshold": ["NAN", 39.0, 41.0, "NAN", "NAN", "NAN", "NAN"],
+      "HotHysteresis": [0.0, 0.0, 1.9, 0.0, 0.0, 0.0, 0.0],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 2 }, { "MaxReleaseStep": 2 }, { "MaxReleaseStep": 2 }, { "MaxReleaseStep": 2 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-CPU-ODPM",
+      "HotThreshold": ["NAN", 39.0, 41.0, "NAN", "NAN", "NAN", "NAN"],
+      "HotHysteresis": [0.0, 0.0, 1.9, 0.0, 0.0, 0.0, 0.0],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 2 }, { "MaxReleaseStep": 2 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-CPU-HIGH",
+      "HotThreshold": ["NAN", 41.0, 43.0, "NAN", "NAN", "NAN", "NAN"],
+      "HotHysteresis": [0.0, 0.0, 1.9, 0.0, 0.0, 0.0, 0.0],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 2 }, { "MaxReleaseStep": 2 }, { "MaxReleaseStep": 2 }, { "MaxReleaseStep": 2 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-SOC",
+      "HotThreshold": ["NAN", 37.0, 39.0, 41.0, 45.0, 46.5, 52.0],
+      "HotHysteresis": [0.0, 0.0, 1.9, 1.9, 1.9, 1.4, 1.9],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    },
+    {
+      "Name": "VIRTUAL-SKIN-SOC-EXTREME",
+      "HotThreshold": ["NAN", "NAN", "NAN", 45.0, 46.0, "NAN", "NAN"],
+      "HotHysteresis": [0.0, 0.0, 0.0, 0.0, 0.9, 0.0, 0.0]
+    }
+  ]
+}
+EOF
+cat > "$P10_ETC/thermal_info_config.json" <<'EOF'
+{
+  "Sensors": [
+    {
+      "Name": "VIRTUAL-SKIN-CPU-LIGHT-ODPM",
+      "HotThreshold": ["NAN", 36.0, 39.0, "NAN", "NAN", "NAN", "NAN"],
+      "HotHysteresis": [0.0, 0.0, 1.9, 0.0, 0.0, 0.0, 0.0],
+      "BindedCdevInfo": [
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 },
+        { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }, { "MaxReleaseStep": 1 }
+      ]
+    }
+  ]
+}
+EOF
+
+export MINI11_STOCK_VENDOR_ETC="$P10_ETC"
+export MINI11_DEVICE="mustang"
+load_family mustang
+cfg_set RECOVERY_HYSTERESIS 1
+cfg_set RECOVERY_MAX_RELEASE_STEP 1
+cfg_set THERMAL_OUTDOOR_DELTA 2
+if [ "$(recovery_target_files)" = "thermal_info_config_throttling.json" ] &&
+   recovery_apply &&
+   [ -s "$MODDIR/system/vendor/etc/thermal_info_config_throttling.json" ] &&
+   [ ! -e "$MODDIR/system/vendor/etc/thermal_info_config.json" ] &&
+   family_has_active_overlay &&
+   grep -q '"HotThreshold": \["NAN", 41, 45, 47, 48.5, 52, 55.0\]' "$MODDIR/system/vendor/etc/thermal_info_config_throttling.json"; then
+  ok "mustang (Pixel 10 Pro XL) patches thermal_info_config_throttling.json"
+else
+  ng "mustang patching failed"
+fi
+rm -f "$MODDIR/system/vendor/etc/thermal_info_config_throttling.json"
+
+export MINI11_DEVICE="frankel"
+if [ "$(recovery_target_files)" = "thermal_info_config_throttling.json thermal_info_config.json" ] &&
+   recovery_apply &&
+   [ -s "$MODDIR/system/vendor/etc/thermal_info_config_throttling.json" ] &&
+   [ -s "$MODDIR/system/vendor/etc/thermal_info_config.json" ] &&
+   grep -q '"HotThreshold": \["NAN", 38.0, 41.0, "NAN", "NAN", "NAN", "NAN"\]' "$MODDIR/system/vendor/etc/thermal_info_config.json" &&
+   grep -q '"MaxReleaseStep": 2' "$MODDIR/system/vendor/etc/thermal_info_config.json" &&
+   grep -q '1.0' "$MODDIR/system/vendor/etc/thermal_info_config.json"; then
+  ok "frankel/blazer patches both throttling.json and LIGHT-ODPM config.json override"
+else
+  ng "frankel/blazer 2-file patching failed"
+fi
+
+# Test atomic fail-closed on 2-file device when second file is incompatible.
+export MINI11_BUILD_ID="CP4A.BAD.001"
+printf '{"Sensors":[]}\n' > "$P10_ETC/thermal_info_config.json"
+if ! recovery_ota_check &&
+   [ ! -e "$MODDIR/system/vendor/etc/thermal_info_config_throttling.json" ] &&
+   [ ! -e "$MODDIR/system/vendor/etc/thermal_info_config.json" ] &&
+   [ "$(cfg_get RECOVERY_DISABLED)" = 1 ]; then
+  ok "frankel/blazer 2-file OTA fail-closed removes both overlays"
+else
+  ng "frankel/blazer 2-file OTA fail-closed failed"
+fi
+
+# Test rango (Pixel 10 Pro Fold): single-file thermal_info_config.json with all 7 sensors.
+cp "$P10_ETC/thermal_info_config_throttling.json" "$P10_ETC/thermal_info_config.json"
+export MINI11_DEVICE="rango"
+export MINI11_BUILD_ID="CD1A.260714.001.A9"
+if [ "$(recovery_target_files)" = "thermal_info_config.json" ] &&
+   recovery_apply &&
+   [ -s "$MODDIR/system/vendor/etc/thermal_info_config.json" ] &&
+   [ ! -e "$MODDIR/system/vendor/etc/thermal_info_config_throttling.json" ] &&
+   family_has_active_overlay; then
+  ok "rango (Pixel 10 Pro Fold) patches thermal_info_config.json"
+else
+  ng "rango patching failed"
+fi
+rm -f "$MODDIR/system/vendor/etc/thermal_info_config.json"
+
+export MINI11_STOCK_VENDOR_ETC="$STOCK_ETC"
 export MINI11_DEVICE="grizzly"
+load_family grizzly
 
 # 5. Test fail-closed OTA change with incompatible stock file.
 export MINI11_BUILD_ID="CD2A.261101.001"
@@ -325,6 +486,33 @@ if [ "$(zram_case 1 16000000000)" = live ] && [ "$(zram_case 1 8000000000)" = pe
 else
   ng "zram reboot-pending detection failed"
 fi
+
+# 6c. Test Pixel 10 Emerald Hill lz77eh algorithm selection & devfreq lock/restore (Pixel 11 stays lz4).
+printf 'lzo lzo-rle lz4 [lz77eh]\n' > "$ZRAM_SYS/comp_algorithm"
+export MINI11_DEVICE="grizzly"
+_p11_algo="$(zram_resolve_algo)"
+export MINI11_DEVICE="mustang"
+_p10_algo="$(zram_resolve_algo)"
+if [ "$_p11_algo" = lz4 ] && [ "$_p10_algo" = lz77eh ]; then
+  ok "zram algo resolves lz77eh on Pixel 10 and lz4 on Pixel 11"
+else
+  ng "zram algo mismatch: p11=$_p11_algo p10=$_p10_algo"
+fi
+
+EH_ROOT="$TMP/devfreq/emerald_hill"
+mkdir -p "$EH_ROOT"
+printf 'emerald_hill\n' > "$EH_ROOT/name"
+printf '100000000\n' > "$EH_ROOT/min_freq"
+printf '600000000\n' > "$EH_ROOT/max_freq"
+printf '100000000 300000000 600000000\n' > "$EH_ROOT/available_frequencies"
+EH_DEVFREQ_ROOTS="$TMP/devfreq/*"
+if emerald_hill_apply && [ "$(cat "$EH_ROOT/min_freq")" = 600000000 ] &&
+   emerald_hill_restore && [ "$(cat "$EH_ROOT/min_freq")" = 100000000 ]; then
+  ok "emerald hill devfreq max-freq lock apply and restore"
+else
+  ng "emerald hill devfreq lock/restore failed"
+fi
+export MINI11_DEVICE="grizzly"
 
 # 7. Test 3-strike Bootguard.
 bootguard_arm

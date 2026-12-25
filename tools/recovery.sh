@@ -1,17 +1,50 @@
 #!/system/bin/sh
-# Unified Pixel 11 (Tensor G6) Thermal & Recovery controls:
+# Unified Pixel 10 (Tensor G5) & Pixel 11 (Tensor G6) Thermal & Recovery controls:
 #   - HotHysteresis (7 VIRTUAL-SKIN* sensors, 15 slots -> 1.0)
-#   - MaxReleaseStep (5 CPU/SOC sensors, 32 bindings -> 2)
+#   - MaxReleaseStep (5 CPU/SOC sensors, 32 bindings on G6 / 44 on G5 -> 2)
 #   - Outdoor Thermal Profile (+1C / +2C / +3C on 6 CPU/SOC + Skin sensors,
 #     15 lower/mid HotThreshold slots; EMERGENCY/SHUTDOWN/EXTREME stay stock)
-# Uses sparse single-file overlay (thermal_info_config_common.json on cubs/grizzly/kodiak,
-# thermal_info_config.json on yogi) or stock-no-overlay.
+# Uses sparse overlay (only modified target file(s)) or stock-no-overlay.
 
 recovery_target_file() {
   case "$(device_codename)" in
-    yogi) printf '%s\n' "thermal_info_config.json" ;;
+    yogi|rango) printf '%s\n' "thermal_info_config.json" ;;
+    frankel|blazer|mustang) printf '%s\n' "thermal_info_config_throttling.json" ;;
     *) printf '%s\n' "thermal_info_config_common.json" ;;
   esac
+}
+
+recovery_target_files() {
+  case "$(device_codename)" in
+    frankel|blazer) printf '%s\n' "thermal_info_config_throttling.json thermal_info_config.json" ;;
+    *) recovery_target_file ;;
+  esac
+}
+
+recovery_patch_profile() {
+  _file="${1:-$(recovery_target_file)}"
+  case "$(device_family)" in
+    pixel10)
+      case "$(device_codename):$_file" in
+        frankel:thermal_info_config.json|blazer:thermal_info_config.json)
+          printf '%s\n' "p10_light_override"
+          ;;
+        *)
+          printf '%s\n' "p10_full"
+          ;;
+      esac
+      ;;
+    *)
+      printf '%s\n' "p11"
+      ;;
+  esac
+}
+
+recovery_has_active_overlay() {
+  for _f in $(recovery_target_files); do
+    [ -s "$MODDIR/system/vendor/etc/$_f" ] && return 0
+  done
+  return 1
 }
 
 recovery_sha() {
@@ -50,18 +83,21 @@ thermal_outdoor_label() {
 }
 
 recovery_remove_overlay() {
-  rm -f "$MODDIR/system/vendor/etc/$(recovery_target_file)" 2>/dev/null || true
+  for _f in $(recovery_target_files); do
+    rm -f "$MODDIR/system/vendor/etc/$_f" 2>/dev/null || true
+  done
 }
 
 recovery_cache_path() {
+  _file="${1:-$(recovery_target_file)}"
   _dev="$(device_codename)"
   _bld="$(device_build | tr -c 'A-Za-z0-9._-' '_')"
-  printf '%s\n' "$DATA_DIR/originals/$_dev/$_bld/$(recovery_target_file)"
+  printf '%s\n' "$DATA_DIR/originals/$_dev/$_bld/$_file"
 }
 
 recovery_find_stock() {
-  _file="$(recovery_target_file)"
-  _cache="$(recovery_cache_path)"
+  _file="${1:-$(recovery_target_file)}"
+  _cache="$(recovery_cache_path "$_file")"
   _cache_sha="${_cache}.sha256"
 
   if [ -s "$_cache" ] && [ -r "$_cache_sha" ]; then
@@ -105,7 +141,7 @@ recovery_find_stock() {
   printf '%s\n' "$_cache"
 }
 
-# Strict AWK patcher for Tensor G6 thermal_info_config_common.json.
+# Strict AWK patcher for Tensor G5/G6 thermal config JSONs.
 # Supports Recovery (HotHysteresis / MaxReleaseStep) and Outdoor (+1/+2/+3 C on
 # VIRTUAL-SKIN + 5 CPU/SOC PID sensors, keeping EMERGENCY/SHUTDOWN tiers stock).
 # Fails closed (exit 40) if stock values, counts, or ascending order do not match.
@@ -114,15 +150,17 @@ recovery_patch_file() {
   _dst="$2"
   _mode="$3"
   _delta="${4:-0}"
+  _profile="${5:-p11}"
 
   [ -s "$_src" ] || return 2
   case "$_mode" in stock|hysteresis|max-release-step|combined) ;; *) return 3 ;; esac
   case "$_delta" in 0|1|2|3) ;; *) return 4 ;; esac
+  case "$_profile" in p11|p10_full|p10_light_override) ;; *) return 6 ;; esac
   if [ "$_mode" = stock ] && [ "$_delta" = 0 ]; then
     return 5
   fi
 
-  LC_ALL=C awk -v recovery_mode="$_mode" -v outdoor_delta="$_delta" '
+  LC_ALL=C awk -v recovery_mode="$_mode" -v outdoor_delta="$_delta" -v profile="$_profile" '
     function sensor_name(line, name) {
       if (!match(line, /"Name"[[:space:]]*:[[:space:]]*"[^"]+"/)) return ""
       name = substr(line, RSTART, RLENGTH)
@@ -343,20 +381,39 @@ recovery_patch_file() {
     }
     END {
       if (in_hys || in_hot) bad = 1
-      if (recovery_mode != "stock") {
-        if (mrs_per_sensor["VIRTUAL-SKIN-CPU-LIGHT-ODPM"] < 1 ||
-            mrs_per_sensor["VIRTUAL-SKIN-CPU-MID"] < 1 ||
-            mrs_per_sensor["VIRTUAL-SKIN-CPU-ODPM"] < 1 ||
-            mrs_per_sensor["VIRTUAL-SKIN-CPU-HIGH"] < 1 ||
-            mrs_per_sensor["VIRTUAL-SKIN-SOC"] < 1) bad = 1
-        if (hys_seen != 7 || mrs_seen != 32) bad = 1
-        if (hys_enabled() && hys_changes != 15) bad = 1
-        if (!hys_enabled() && hys_changes != 0) bad = 1
-        if (mrs_enabled() && (mrs_changes < 31 || mrs_changes > 32)) bad = 1
-        if (!mrs_enabled() && mrs_changes != 0) bad = 1
-      }
-      if (outdoor_delta > 0) {
-        if (hot_seen != 6 || hot_changes != 15) bad = 1
+      if (profile == "p10_light_override") {
+        if (recovery_mode != "stock") {
+          if (mrs_per_sensor["VIRTUAL-SKIN-CPU-LIGHT-ODPM"] != 6) bad = 1
+          if (hys_seen != 1 || mrs_seen != 6) bad = 1
+          if (hys_enabled() && hys_changes != 1) bad = 1
+          if (!hys_enabled() && hys_changes != 0) bad = 1
+          if (mrs_enabled() && (mrs_changes < 5 || mrs_changes > 6)) bad = 1
+          if (!mrs_enabled() && mrs_changes != 0) bad = 1
+        }
+        if (outdoor_delta > 0) {
+          if (hot_seen != 1 || hot_changes != 2) bad = 1
+        }
+      } else {
+        if (recovery_mode != "stock") {
+          if (mrs_per_sensor["VIRTUAL-SKIN-CPU-LIGHT-ODPM"] < 1 ||
+              mrs_per_sensor["VIRTUAL-SKIN-CPU-MID"] < 1 ||
+              mrs_per_sensor["VIRTUAL-SKIN-CPU-ODPM"] < 1 ||
+              mrs_per_sensor["VIRTUAL-SKIN-CPU-HIGH"] < 1 ||
+              mrs_per_sensor["VIRTUAL-SKIN-SOC"] < 1) bad = 1
+          if (profile == "p10_full") {
+            if (hys_seen != 7 || mrs_seen != 44) bad = 1
+            if (mrs_enabled() && (mrs_changes < 33 || mrs_changes > 44)) bad = 1
+          } else {
+            if (hys_seen != 7 || mrs_seen != 32) bad = 1
+            if (mrs_enabled() && (mrs_changes < 31 || mrs_changes > 32)) bad = 1
+          }
+          if (hys_enabled() && hys_changes != 15) bad = 1
+          if (!hys_enabled() && hys_changes != 0) bad = 1
+          if (!mrs_enabled() && mrs_changes != 0) bad = 1
+        }
+        if (outdoor_delta > 0) {
+          if (hot_seen != 6 || hot_changes != 15) bad = 1
+        }
       }
       if (bad) exit 40
     }
@@ -382,11 +439,27 @@ recovery_write_state() {
   mv "$_tmp" "$GUARD_DIR/recovery-state.env"
 }
 
+recovery_overlay_sha_signature() {
+  _sig=""
+  for _f in $(recovery_target_files); do
+    _t="$MODDIR/system/vendor/etc/$_f"
+    [ -s "$_t" ] || return 1
+    _h="$(recovery_sha "$_t")"
+    [ -n "$_h" ] || return 1
+    if [ -z "$_sig" ]; then
+      _sig="$_h"
+    else
+      _sig="${_sig}:${_h}"
+    fi
+  done
+  printf '%s\n' "$_sig"
+}
+
 recovery_apply() {
   _mode="$(recovery_mode)"
   _delta="$(thermal_outdoor_delta)"
 
-  if ! is_pixel11; then
+  if ! is_pixel11 && ! is_pixel10; then
     recovery_remove_overlay
     cfg_set RECOVERY_DISABLED 1
     log_line "RECOVERY skip reason=unsupported_device device=$(device_codename)"
@@ -401,44 +474,61 @@ recovery_apply() {
     return 0
   fi
 
-  _src="$(recovery_find_stock)" || {
-    recovery_remove_overlay
-    cfg_set RECOVERY_DISABLED 1
-    log_line "RECOVERY fail reason=stock_source_missing"
-    return 1
-  }
-
-  _file="$(recovery_target_file)"
   _target_dir="$MODDIR/system/vendor/etc"
-  _target="$_target_dir/$_file"
-  _tmp="$GUARD_DIR/.${_file}.tmp.$$"
   mkdir -p "$GUARD_DIR" "$_target_dir" 2>/dev/null || return 1
 
-  if ! recovery_patch_file "$_src" "$_tmp" "$_mode" "$_delta"; then
-    rm -f "$_tmp" 2>/dev/null || true
-    recovery_remove_overlay
-    cfg_set RECOVERY_DISABLED 1
-    log_line "RECOVERY fail reason=validation_rejected mode=$_mode outdoor_delta=$_delta"
-    return 1
-  fi
+  _staged_sig=""
+  for _file in $(recovery_target_files); do
+    _src="$(recovery_find_stock "$_file")" || {
+      for _cf in $(recovery_target_files); do rm -f "$GUARD_DIR/.${_cf}.tmp.$$" 2>/dev/null || true; done
+      recovery_remove_overlay
+      cfg_set RECOVERY_DISABLED 1
+      log_line "RECOVERY fail reason=stock_source_missing file=$_file"
+      return 1
+    }
 
-  _src_sha="$(recovery_sha "$_src")"
-  _out_sha="$(recovery_sha "$_tmp")"
-  if [ -z "$_out_sha" ] || [ "$_out_sha" = "$_src_sha" ]; then
-    rm -f "$_tmp" 2>/dev/null || true
-    recovery_remove_overlay
-    cfg_set RECOVERY_DISABLED 1
-    log_line "RECOVERY fail reason=empty_or_unchanged_output"
-    return 1
-  fi
+    _tmp="$GUARD_DIR/.${_file}.tmp.$$"
+    _prof="$(recovery_patch_profile "$_file")"
+    if ! recovery_patch_file "$_src" "$_tmp" "$_mode" "$_delta" "$_prof"; then
+      for _cf in $(recovery_target_files); do rm -f "$GUARD_DIR/.${_cf}.tmp.$$" 2>/dev/null || true; done
+      recovery_remove_overlay
+      cfg_set RECOVERY_DISABLED 1
+      log_line "RECOVERY fail reason=validation_rejected file=$_file profile=$_prof mode=$_mode outdoor_delta=$_delta"
+      return 1
+    fi
 
-  mv "$_tmp" "$_target" || { rm -f "$_tmp" 2>/dev/null || true; return 1; }
+    _src_sha="$(recovery_sha "$_src")"
+    _out_sha="$(recovery_sha "$_tmp")"
+    if [ -z "$_out_sha" ] || [ "$_out_sha" = "$_src_sha" ]; then
+      for _cf in $(recovery_target_files); do rm -f "$GUARD_DIR/.${_cf}.tmp.$$" 2>/dev/null || true; done
+      recovery_remove_overlay
+      cfg_set RECOVERY_DISABLED 1
+      log_line "RECOVERY fail reason=empty_or_unchanged_output file=$_file"
+      return 1
+    fi
+
+    if [ -z "$_staged_sig" ]; then
+      _staged_sig="$_out_sha"
+    else
+      _staged_sig="${_staged_sig}:${_out_sha}"
+    fi
+  done
+
+  for _file in $(recovery_target_files); do
+    _tmp="$GUARD_DIR/.${_file}.tmp.$$"
+    _target="$_target_dir/$_file"
+    mv "$_tmp" "$_target" || {
+      for _cf in $(recovery_target_files); do rm -f "$GUARD_DIR/.${_cf}.tmp.$$" 2>/dev/null || true; done
+      recovery_remove_overlay
+      return 1
+    }
+    chmod 0644 "$_target" 2>/dev/null || true
+  done
   chmod 0755 "$MODDIR/system" "$MODDIR/system/vendor" "$_target_dir" 2>/dev/null || true
-  chmod 0644 "$_target" 2>/dev/null || true
 
   cfg_set RECOVERY_DISABLED 0
-  recovery_write_state "$_mode" "$_delta" "$_out_sha"
-  log_line "RECOVERY applied mode=$_mode outdoor_delta=$_delta materialization=sparse-overlay sha=$_out_sha"
+  recovery_write_state "$_mode" "$_delta" "$_staged_sig"
+  log_line "RECOVERY applied mode=$_mode outdoor_delta=$_delta materialization=sparse-overlay sha=$_staged_sig"
   return 0
 }
 
@@ -447,7 +537,6 @@ recovery_ota_check() {
   _mode="$(recovery_mode)"
   _delta="$(thermal_outdoor_delta)"
   _state="$GUARD_DIR/recovery-state.env"
-  _target="$MODDIR/system/vendor/etc/$(recovery_target_file)"
 
   if [ "$_mode" = stock ] && [ "$_delta" = 0 ]; then
     recovery_remove_overlay
@@ -471,7 +560,8 @@ recovery_ota_check() {
     [ "$_s_fp" = "$(device_fingerprint)" ] || _needs=1
     [ "$_s_mode" = "$_mode" ] || _needs=1
     [ "$_s_delta" = "$_delta" ] || _needs=1
-    if [ ! -s "$_target" ] || [ "$(recovery_sha "$_target")" != "$_s_sha" ]; then
+    _cur_sig="$(recovery_overlay_sha_signature 2>/dev/null || true)"
+    if [ -z "$_cur_sig" ] || [ "$_cur_sig" != "$_s_sha" ]; then
       _needs=1
     fi
   fi
@@ -489,7 +579,7 @@ recovery_status() {
   _delta="$(thermal_outdoor_delta)"
   _rdis="$(cfg_get RECOVERY_DISABLED)"; [ -n "$_rdis" ] || _rdis=0
   _ov="absent"
-  [ -s "$MODDIR/system/vendor/etc/$(recovery_target_file)" ] && _ov="present"
+  recovery_has_active_overlay && _ov="present"
   msg "  Recovery mode:     $_mode (disabled=$_rdis)"
   msg "  HotHysteresis:     $([ "$(cfg_get RECOVERY_HYSTERESIS)" = 1 ] && printf ON || printf OFF)"
   msg "  MaxReleaseStep:    $([ "$(cfg_get RECOVERY_MAX_RELEASE_STEP)" = 1 ] && printf ON || printf OFF)"

@@ -62,12 +62,17 @@ device_fingerprint() {
 device_family() {
   case "${1:-$(device_codename)}" in
     cubs|grizzly|kodiak|yogi) printf '%s\n' pixel11 ;;
+    frankel|blazer|mustang|rango) printf '%s\n' pixel10 ;;
     *) printf '%s\n' unsupported ;;
   esac
 }
 
 is_pixel11() {
   [ "$(device_family "${1:-$(device_codename)}")" = pixel11 ]
+}
+
+is_pixel10() {
+  [ "$(device_family "${1:-$(device_codename)}")" = pixel10 ]
 }
 
 # Loads the matching family module (e.g. tools/families/pixel11.sh).

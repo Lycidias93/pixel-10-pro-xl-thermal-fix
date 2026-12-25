@@ -3,4 +3,4 @@ name=Pixel Thermal & Memory Control V3
 version=3.0.0-alpha.1
 versionCode=3000001
 author=Codecity001, Lycidias93
-description=Lean V3 module (Pixel 11 series): HotHysteresis & MaxReleaseStep recovery toggles, ZRAM 100% (lz4), vm.page-cluster=0, and LMKD 1% via volume-button menus.
+description=Lean V3 module (Pixel 10 & 11 series): HotHysteresis & MaxReleaseStep recovery toggles, Outdoor Thermal profiles, ZRAM 100% (lz77eh / lz4), vm.page-cluster=0, and LMKD 1% via volume-button menus.

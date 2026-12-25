@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Unified Memory / ZRAM / page-cluster / LMKD helper for Pixel 11 (Tensor G6).
+# Unified Memory / ZRAM / Emerald Hill / page-cluster / LMKD helper (Pixel 10 & 11).
 
 RESETPROP_RS="${MINI11_RESETPROP_RS:-$MODDIR/tools/resetprop-rs}"
 SYSTEM_RESETPROP="${MINI11_SYSTEM_RESETPROP:-resetprop}"
@@ -10,6 +10,8 @@ SWAPS_FILE="${MINI11_SWAPS_FILE:-/proc/swaps}"
 MEMINFO_FILE="${MINI11_MEMINFO:-/proc/meminfo}"
 PAGE_CLUSTER_PATH="${MINI11_PAGE_CLUSTER_PATH:-/proc/sys/vm/page-cluster}"
 PAGE_CLUSTER_BASELINE_FILE="$GUARD_DIR/page-cluster.baseline"
+EH_DEVFREQ_ROOTS="${ZRAM_EH_DEVFREQ_ROOTS:-/sys/class/devfreq/* /sys/devices/platform/*/devfreq/*}"
+EH_BASELINE_FILE="$GUARD_DIR/eh-baseline.tsv"
 BIGMAX="2147483647"
 
 zram_prop_set() {
@@ -26,6 +28,17 @@ zram_prop_set() {
 
 zram_resolve_algo() {
   _comp="$ZRAM_SYS/comp_algorithm"
+  if is_pixel10; then
+    if [ -r "$_comp" ]; then
+      if grep -qw "lz77eh" "$_comp" 2>/dev/null; then
+        printf '%s\n' lz77eh
+        return 0
+      fi
+    else
+      printf '%s\n' lz77eh
+      return 0
+    fi
+  fi
   if [ -r "$_comp" ]; then
     if grep -qw "lz4" "$_comp" 2>/dev/null; then
       printf '%s\n' lz4
@@ -212,6 +225,81 @@ page_cluster_restore() {
   return 0
 }
 
+# Optional Emerald Hill devfreq max-frequency min lock (Pixel 10 Tensor G5 lz77eh).
+eh_is_node() {
+  _dir="$1"
+  [ -d "$_dir" ] && [ -r "$_dir/min_freq" ] && [ -w "$_dir/min_freq" ] && [ -r "$_dir/max_freq" ] || return 1
+  _lbl="${_dir##*/} $(cat "$_dir/name" 2>/dev/null || true)"
+  _low="$(printf '%s' "$_lbl" | tr 'A-Z' 'a-z')"
+  case "$_low" in
+    *emerald*|*lz77*|eh|eh.*|*.eh|*.eh.*|eh_freq|eh_freq\ *|eh-freq|eh-freq\ *|*eh-devfreq*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+eh_freq_available() {
+  _file="$1/available_frequencies"
+  _target="$2"
+  [ -s "$_file" ] || return 0
+  for _v in $(cat "$_file" 2>/dev/null || true); do
+    [ "$_v" = "$_target" ] && return 0
+  done
+  return 1
+}
+
+emerald_hill_apply() {
+  is_pixel10 || return 0
+  mkdir -p "$GUARD_DIR" 2>/dev/null || true
+  _seen="$GUARD_DIR/.eh-seen.tmp.$$"
+  : > "$_seen"
+  _applied=0
+
+  for _cand in $EH_DEVFREQ_ROOTS; do
+    eh_is_node "$_cand" || continue
+    _canon="$(readlink -f "$_cand" 2>/dev/null || (CDPATH= cd -- "$_cand" 2>/dev/null && pwd -P) || printf '%s' "$_cand")"
+    grep -Fxq "$_canon" "$_seen" 2>/dev/null && continue
+    printf '%s\n' "$_canon" >> "$_seen"
+
+    _cur_min="$(tr -d '\r\n ' < "$_canon/min_freq" 2>/dev/null || true)"
+    _cur_max="$(tr -d '\r\n ' < "$_canon/max_freq" 2>/dev/null || true)"
+    case "$_cur_min" in ''|*[!0-9]*) continue ;; esac
+    case "$_cur_max" in ''|*[!0-9]*) continue ;; esac
+    eh_freq_available "$_canon" "$_cur_max" || continue
+
+    if [ ! -r "$EH_BASELINE_FILE" ] || ! grep -Fq "${_canon}	" "$EH_BASELINE_FILE" 2>/dev/null; then
+      printf '%s\t%s\n' "$_canon" "$_cur_min" >> "$EH_BASELINE_FILE"
+      chmod 0600 "$EH_BASELINE_FILE" 2>/dev/null || true
+    fi
+
+    printf '%s' "$_cur_max" > "$_canon/min_freq" 2>/dev/null || continue
+    _after="$(tr -d '\r\n ' < "$_canon/min_freq" 2>/dev/null || true)"
+    if [ "$_after" = "$_cur_max" ]; then
+      _applied=$((_applied + 1))
+      log_line "EH_LOCK applied path=$_canon orig_min=$_cur_min target=$_cur_max"
+    fi
+  done
+
+  rm -f "$_seen" 2>/dev/null || true
+  [ "$_applied" -gt 0 ] || { log_line "EH_LOCK skip reason=no_eh_devfreq_node"; return 1; }
+  return 0
+}
+
+emerald_hill_restore() {
+  [ -r "$EH_BASELINE_FILE" ] || return 0
+  _tab="$(printf '\t')"
+  _failed=0
+  while IFS="$_tab" read -r _dir _orig _rest; do
+    [ -n "$_dir" ] || continue
+    case "$_orig" in ''|*[!0-9]*) continue ;; esac
+    if [ -w "$_dir/min_freq" ]; then
+      printf '%s' "$_orig" > "$_dir/min_freq" 2>/dev/null || _failed=1
+      log_line "EH_LOCK restored path=$_dir min_freq=$_orig"
+    fi
+  done < "$EH_BASELINE_FILE"
+  [ "$_failed" = 0 ] && rm -f "$EH_BASELINE_FILE" 2>/dev/null || true
+  return "$_failed"
+}
+
 memory_boot_early() {
   [ "$(cfg_get ENABLE_ZRAM_100P)" = 1 ] || return 0
   zram_apply_props 0
@@ -220,6 +308,13 @@ memory_boot_early() {
 memory_boot_verified() {
   [ "$(cfg_get ENABLE_ZRAM_100P)" = 1 ] || return 0
   zram_apply_props 0
+  if is_pixel10; then
+    if [ "$(cfg_get ZRAM_EMERALD_OC)" = 1 ]; then
+      emerald_hill_apply || true
+    else
+      emerald_hill_restore || true
+    fi
+  fi
   if [ "$(cfg_get LMKD_SWAP_LOW_1PCT)" = 1 ]; then
     lmkd_apply || true
   fi
@@ -243,6 +338,10 @@ memory_status() {
   [ -n "$_lmk_cur" ] || _lmk_cur="unset"
 
   msg "  ZRAM 100%:         $([ "$_z" = 1 ] && printf ON || printf OFF) (algo=$_algo, disksize=$_disk)"
+  if is_pixel10; then
+    _eh="$(cfg_get ZRAM_EMERALD_OC)"; [ -n "$_eh" ] || _eh=0
+    msg "  Emerald Hill Lock: $([ "$_eh" = 1 ] && printf ON || printf OFF)"
+  fi
   msg "  page-cluster=0:    $([ "$_pc" = 1 ] && printf ON || printf OFF) (live=$_pc_cur)"
   msg "  LMKD 1%:           $([ "$_lmk" = 1 ] && printf ON || printf OFF) (live=$_lmk_cur)"
 }
