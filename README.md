@@ -1,6 +1,6 @@
 # Pixel Thermal & Memory Control V3
 
-Lean, volume-button-driven, family-dispatched V3 architecture — starting with the **Google Pixel 11 series**, with additional Pixel families planned to be added cleanly one by one.
+Lean, volume-button-driven, family-dispatched V3 architecture — supporting the **Google Pixel 10 (Tensor G5)** and **Pixel 11 (Tensor G6)** series, with additional Pixel families planned to be added cleanly one by one.
 
 No WebUI, no bloated multi-script wrappers — just clean, consolidated function-based shell libraries.
 
@@ -8,6 +8,7 @@ No WebUI, no bloated multi-script wrappers — just clean, consolidated function
 
 | Family | Devices | Documentation & Test Findings |
 | :--- | :--- | :--- |
+| **Pixel 10 Series** (Tensor G5) | `frankel`, `blazer`, `mustang`, `rango` | [docs/pixel10series.md](docs/pixel10series.md) |
 | **Pixel 11 Series** (Tensor G6) | `cubs`, `grizzly`, `kodiak`, `yogi` | [docs/pixel11series.md](docs/pixel11series.md) |
 
 ## Core Features
@@ -19,8 +20,9 @@ No WebUI, no bloated multi-script wrappers — just clean, consolidated function
 - **Fail-Closed OTA Auto-Revalidation:** Automatically detects firmware changes on boot, re-validates against the new stock file, and fails closed to Stock without affecting ZRAM on layout mismatch.
 
 ### 2. Memory & ZRAM (`tools/memory.sh`)
-- **ZRAM 100% (`lz4`):** Mounts `fstab.zram.100p` (100% RAM + 2 GiB backing device), configures `mmd` properties, and sets `vm.swappiness=100` (enabled by default on fresh install).
-- **`vm.page-cluster=0`:** Persisted post-boot to reduce 4 KB single-page swap-in latency on CPU `lz4` (applies live).
+- **ZRAM 100% (`lz77eh` on Pixel 10 / `lz4` on Pixel 11):** Mounts `fstab.zram.100p` (100% RAM + 2 GiB backing device), configures `mmd` properties (using Emerald Hill hardware `lz77eh` on Tensor G5 and CPU `lz4` on Tensor G6), and sets `vm.swappiness=100` (enabled by default on fresh install).
+- **Emerald Hill Max-Freq Lock (Pixel 10 only):** Optional post-Bootguard devfreq `min_freq = max_freq` lock for the Tensor G5 Emerald Hill accelerator, with baseline capture and live restore (`OFF` / Adaptive by default).
+- **`vm.page-cluster=0`:** Persisted post-boot to reduce 4 KB single-page swap-in latency (applies live).
 - **LMKD 1%:** Optional `ro.lmk.swap_free_low_percentage=1` with live `lmkd.reinit` (and `ctl.restart lmkd` fallback).
 
 ### 3. Volume-Button Controls & Safety (`tools/common.sh`)
@@ -39,13 +41,15 @@ action.sh             Volume-button runtime settings & live status menu
 uninstall.sh          Clean removal of config and guard state
 sepolicy.rule         Read-only hal_thermal_default access for sparse overlay
 docs/
+  pixel10series.md      Pixel 10 (Tensor G5) thermal tables, Emerald Hill ZRAM & verification guide
   pixel11series.md      Pixel 11 (Tensor G6) thermal tables, recommended setup & test findings
 tools/
   common.sh             Device-agnostic helpers, family dispatcher, volume-key UI, Bootguard
   families/
+    pixel10.sh          Pixel 10 (Tensor G5) menus, boot hooks, and status badges
     pixel11.sh          Pixel 11 (Tensor G6) menus, boot hooks, and status badges
-  recovery.sh           Pixel 11 HotHysteresis + MaxReleaseStep + Thermal Profile patcher
-  memory.sh             ZRAM 100%, vm.page-cluster=0, LMKD 1%
+  recovery.sh           Pixel 10 & 11 HotHysteresis + MaxReleaseStep + Thermal Profile patcher
+  memory.sh             ZRAM 100% (lz77eh / lz4), Emerald Hill lock, vm.page-cluster=0, LMKD 1%
   fstab.zram.100p       ZRAM 100% fstab overlay
   resetprop-rs          Property helper binary
 ```
