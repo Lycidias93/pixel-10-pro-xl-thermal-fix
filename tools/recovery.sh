@@ -4,9 +4,15 @@
 #   - MaxReleaseStep (5 CPU/SOC sensors, 32 bindings -> 2)
 #   - Outdoor Thermal Profile (+1C / +2C / +3C on 6 CPU/SOC + Skin sensors,
 #     15 lower/mid HotThreshold slots; EMERGENCY/SHUTDOWN/EXTREME stay stock)
-# Uses sparse single-file overlay (thermal_info_config_common.json) or stock-no-overlay.
+# Uses sparse single-file overlay (thermal_info_config_common.json on cubs/grizzly/kodiak,
+# thermal_info_config.json on yogi) or stock-no-overlay.
 
-RECOVERY_TARGET_FILE="thermal_info_config_common.json"
+recovery_target_file() {
+  case "$(device_codename)" in
+    yogi) printf '%s\n' "thermal_info_config.json" ;;
+    *) printf '%s\n' "thermal_info_config_common.json" ;;
+  esac
+}
 
 recovery_sha() {
   sha256sum "$1" 2>/dev/null | awk '{print $1}'
@@ -44,16 +50,17 @@ thermal_outdoor_label() {
 }
 
 recovery_remove_overlay() {
-  rm -f "$MODDIR/system/vendor/etc/$RECOVERY_TARGET_FILE" 2>/dev/null || true
+  rm -f "$MODDIR/system/vendor/etc/$(recovery_target_file)" 2>/dev/null || true
 }
 
 recovery_cache_path() {
   _dev="$(device_codename)"
   _bld="$(device_build | tr -c 'A-Za-z0-9._-' '_')"
-  printf '%s\n' "$DATA_DIR/originals/$_dev/$_bld/$RECOVERY_TARGET_FILE"
+  printf '%s\n' "$DATA_DIR/originals/$_dev/$_bld/$(recovery_target_file)"
 }
 
 recovery_find_stock() {
+  _file="$(recovery_target_file)"
   _cache="$(recovery_cache_path)"
   _cache_sha="${_cache}.sha256"
 
@@ -67,7 +74,7 @@ recovery_find_stock() {
 
   _src=""
   if [ -n "${MINI11_STOCK_VENDOR_ETC:-}" ]; then
-    [ -s "$MINI11_STOCK_VENDOR_ETC/$RECOVERY_TARGET_FILE" ] && _src="$MINI11_STOCK_VENDOR_ETC/$RECOVERY_TARGET_FILE"
+    [ -s "$MINI11_STOCK_VENDOR_ETC/$_file" ] && _src="$MINI11_STOCK_VENDOR_ETC/$_file"
   else
     for _dir in \
       /data/adb/magisk/mirror/vendor/etc \
@@ -76,14 +83,14 @@ recovery_find_stock() {
       /sbin/.magisk/mirror/system/vendor/etc \
       /vendor/etc \
       /system/vendor/etc; do
-      [ -s "$_dir/$RECOVERY_TARGET_FILE" ] || continue
+      [ -s "$_dir/$_file" ] || continue
       if [ "$_dir" = /vendor/etc ] || [ "$_dir" = /system/vendor/etc ]; then
-        _ov="$MODDIR/system/vendor/etc/$RECOVERY_TARGET_FILE"
-        if [ -s "$_ov" ] && [ "$(recovery_sha "$_dir/$RECOVERY_TARGET_FILE")" = "$(recovery_sha "$_ov")" ]; then
+        _ov="$MODDIR/system/vendor/etc/$_file"
+        if [ -s "$_ov" ] && [ "$(recovery_sha "$_dir/$_file")" = "$(recovery_sha "$_ov")" ]; then
           continue
         fi
       fi
-      _src="$_dir/$RECOVERY_TARGET_FILE"
+      _src="$_dir/$_file"
       break
     done
   fi
@@ -235,9 +242,9 @@ recovery_patch_file() {
         sub(/^.*:[[:space:]]*/, "", val)
         mrs_per_sensor[current]++
         mrs_seen++
-        if ((val + 0) != 1) {
+        if ((val + 0) != 1 && (val + 0) != 2) {
           bad = 1
-        } else if (enabled) {
+        } else if (enabled && (val + 0) == 1) {
           sub(/[+-]?([0-9]+([.][0-9]+)?|[.][0-9]+)$/, 2, token)
           mrs_changes++
         }
@@ -345,7 +352,7 @@ recovery_patch_file() {
         if (hys_seen != 7 || mrs_seen != 32) bad = 1
         if (hys_enabled() && hys_changes != 15) bad = 1
         if (!hys_enabled() && hys_changes != 0) bad = 1
-        if (mrs_enabled() && mrs_changes != 32) bad = 1
+        if (mrs_enabled() && (mrs_changes < 31 || mrs_changes > 32)) bad = 1
         if (!mrs_enabled() && mrs_changes != 0) bad = 1
       }
       if (outdoor_delta > 0) {
@@ -401,9 +408,10 @@ recovery_apply() {
     return 1
   }
 
+  _file="$(recovery_target_file)"
   _target_dir="$MODDIR/system/vendor/etc"
-  _target="$_target_dir/$RECOVERY_TARGET_FILE"
-  _tmp="$GUARD_DIR/.${RECOVERY_TARGET_FILE}.tmp.$$"
+  _target="$_target_dir/$_file"
+  _tmp="$GUARD_DIR/.${_file}.tmp.$$"
   mkdir -p "$GUARD_DIR" "$_target_dir" 2>/dev/null || return 1
 
   if ! recovery_patch_file "$_src" "$_tmp" "$_mode" "$_delta"; then
@@ -439,7 +447,7 @@ recovery_ota_check() {
   _mode="$(recovery_mode)"
   _delta="$(thermal_outdoor_delta)"
   _state="$GUARD_DIR/recovery-state.env"
-  _target="$MODDIR/system/vendor/etc/$RECOVERY_TARGET_FILE"
+  _target="$MODDIR/system/vendor/etc/$(recovery_target_file)"
 
   if [ "$_mode" = stock ] && [ "$_delta" = 0 ]; then
     recovery_remove_overlay
@@ -481,7 +489,7 @@ recovery_status() {
   _delta="$(thermal_outdoor_delta)"
   _rdis="$(cfg_get RECOVERY_DISABLED)"; [ -n "$_rdis" ] || _rdis=0
   _ov="absent"
-  [ -s "$MODDIR/system/vendor/etc/$RECOVERY_TARGET_FILE" ] && _ov="present"
+  [ -s "$MODDIR/system/vendor/etc/$(recovery_target_file)" ] && _ov="present"
   msg "  Recovery mode:     $_mode (disabled=$_rdis)"
   msg "  HotHysteresis:     $([ "$(cfg_get RECOVERY_HYSTERESIS)" = 1 ] && printf ON || printf OFF)"
   msg "  MaxReleaseStep:    $([ "$(cfg_get RECOVERY_MAX_RELEASE_STEP)" = 1 ] && printf ON || printf OFF)"

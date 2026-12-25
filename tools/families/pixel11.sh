@@ -80,7 +80,7 @@ family_post_fs_data() {
 }
 
 family_has_active_overlay() {
-  [ -s "$MODDIR/system/vendor/etc/thermal_info_config_common.json" ] ||
+  [ -s "$MODDIR/system/vendor/etc/$(recovery_target_file)" ] ||
   [ -s "$MODDIR/system/vendor/etc/fstab.zram.100p" ]
 }
 
