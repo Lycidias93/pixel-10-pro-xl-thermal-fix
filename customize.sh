@@ -29,7 +29,9 @@ msg "- Build:   $BLD"
 if [ -d "$DATA_DIR" ] && [ "$(cfg_get V3_CONFIG_VERSION)" != 3 ]; then
   msg "- Legacy setup detected; clearing old config and state..."
   _bld_slug="$(printf '%s' "$BLD" | tr -c 'A-Za-z0-9._-' '_')"
-  _legacy_stock="$DATA_DIR/originals/$DEV/$_bld_slug/vendor/etc/thermal_info_config_common.json"
+  _target_file="thermal_info_config_common.json"
+  command -v recovery_target_file >/dev/null 2>&1 && _target_file="$(recovery_target_file)"
+  _legacy_stock="$DATA_DIR/originals/$DEV/$_bld_slug/vendor/etc/$_target_file"
   _rescued=""
   if [ -s "$_legacy_stock" ]; then
     _rescued="$MODPATH/guard/.rescued_stock_common.json"

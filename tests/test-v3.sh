@@ -235,6 +235,26 @@ else
   ng "thermal monotonicity guard should reject tier collision"
 fi
 
+# 4d. Test Pixel 11 Pro Fold (yogi): thermal_info_config.json target + stock gpu MaxReleaseStep=2.
+export MINI11_DEVICE="yogi"
+sed '0,/"MaxReleaseStep": 1/s//"MaxReleaseStep": 2/' "$STOCK_ETC/thermal_info_config_common.json" > "$STOCK_ETC/thermal_info_config.json"
+rm -f "$MODDIR/system/vendor/etc/thermal_info_config_common.json"
+cfg_set RECOVERY_HYSTERESIS 1
+cfg_set RECOVERY_MAX_RELEASE_STEP 1
+cfg_set THERMAL_OUTDOOR_DELTA 2
+if [ "$(recovery_target_file)" = "thermal_info_config.json" ] &&
+   recovery_apply &&
+   [ -s "$MODDIR/system/vendor/etc/thermal_info_config.json" ] &&
+   [ ! -e "$MODDIR/system/vendor/etc/thermal_info_config_common.json" ] &&
+   family_has_active_overlay &&
+   grep -q '"HotThreshold": \["NAN", 41.0, 45.0, 47.0, 48.5, 52.0, 65.0\]' "$MODDIR/system/vendor/etc/thermal_info_config.json"; then
+  ok "yogi (Fold) patches thermal_info_config.json with stock MRS=2"
+else
+  ng "yogi (Fold) patching failed"
+fi
+rm -f "$MODDIR/system/vendor/etc/thermal_info_config.json"
+export MINI11_DEVICE="grizzly"
+
 # 5. Test fail-closed OTA change with incompatible stock file.
 export MINI11_BUILD_ID="CD2A.261101.001"
 printf '{"Sensors":[]}\n' > "$STOCK_ETC/thermal_info_config_common.json"
