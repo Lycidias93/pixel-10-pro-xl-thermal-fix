@@ -2,9 +2,9 @@ name: V3 CI & Package
 
 on:
   push:
-    branches: [v3]
+    branches: [v3, 'v3-*']
   pull_request:
-    branches: [v3]
+    branches: [v3, 'v3-*']
   workflow_dispatch:
 
 jobs:
